@@ -29,7 +29,7 @@ pub fn available() -> Result<(), String> {
         // SAFETY: only probes whether the library loads; nothing is called.
         let found = LIBS
             .iter()
-            .any(|name| unsafe { libloading::Library::new(name) }.is_ok());
+            .any(|name| unsafe { libloading::Library::new(*name) }.is_ok());
         if !found {
             return Err("no AppIndicator library is installed (install libayatana-appindicator3)".into());
         }
