@@ -13,12 +13,39 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 
+/// Writing the clipboard, pasting into other apps, the caret position and focus.
+#[cfg(target_os = "linux")]
+#[path = "system_linux.rs"]
+pub mod system;
+#[cfg(target_os = "macos")]
+#[path = "system_macos.rs"]
+pub mod system;
+
+/// A rectangle in screen points, origin at the top-left of the main screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Another running application, so focus can be handed back to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppRef {
+    pub pid: i32,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("clipboard is not available: {0}")]
     Unavailable(String),
     #[error("clipboard backend error: {0}")]
     Backend(String),
+    #[error("{0}")]
+    PermissionDenied(String),
+    #[error("{0}")]
+    Unsupported(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

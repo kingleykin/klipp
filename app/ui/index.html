@@ -7,39 +7,57 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div class="window-drag" data-tauri-drag-region aria-hidden="true"></div>
-    <header>
-      <div class="search-shell">
-        <svg class="search-symbol" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
-             stroke-linecap="round" aria-hidden="true" focusable="false">
-          <circle cx="6.75" cy="6.75" r="4.5"></circle>
-          <path d="m10.1 10.1 3.65 3.65"></path>
-        </svg>
-        <input
-        id="search"
-        type="search"
-        placeholder="Search history"
-        aria-label="Search clipboard history"
-        aria-controls="list"
-        autocomplete="off"
-        spellcheck="false"
-        autofocus
-      />
-      </div>
-    </header>
-    <div id="banner" class="banner" role="status" hidden></div>
-    <main>
-      <ul id="list" role="listbox" tabindex="0" aria-label="Clipboard history"></ul>
-      <div id="empty" class="state" hidden>
-        <p class="state-title"></p>
-        <p class="state-sub"></p>
-      </div>
-      <p id="error" class="state error" role="alert" hidden></p>
-    </main>
-    <footer>
-      <span class="hints" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> Select <kbd>P</kbd> Pin <kbd>Del</kbd> Delete</span>
-      <button id="clear" type="button">Clear unpinned…</button>
-    </footer>
+    <!-- First run on macOS without the Accessibility permission. -->
+    <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
+      <h1 id="setup-title">Paste from your history</h1>
+      <p>Allow Accessibility access so Klipp can paste into the app you’re using.</p>
+      <p class="muted">In System Settings → Privacy &amp; Security → Accessibility, turn on Klipp.</p>
+      <button id="setup-open" class="primary" type="button">Open System Settings…</button>
+      <button id="setup-skip" class="secondary" type="button">Use Copy Only</button>
+      <p class="note">You can still save history and copy entries without this permission.</p>
+    </section>
+
+    <div id="history" class="history">
+      <header>
+        <div class="search-shell">
+          <svg class="search-symbol" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+               stroke-linecap="round" aria-hidden="true" focusable="false">
+            <circle cx="6.75" cy="6.75" r="4.5"></circle>
+            <path d="m10.1 10.1 3.65 3.65"></path>
+          </svg>
+          <input
+            id="search"
+            type="search"
+            placeholder="Search history"
+            aria-label="Search clipboard history"
+            aria-controls="list"
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+          />
+        </div>
+      </header>
+      <div id="banner" class="banner" role="status" hidden></div>
+      <main>
+        <ul id="list" role="listbox" tabindex="0" aria-label="Clipboard history"></ul>
+        <div id="empty" class="state" hidden>
+          <p class="state-title"></p>
+          <p class="state-sub"></p>
+        </div>
+        <p id="error" class="state error" role="alert" hidden></p>
+      </main>
+      <footer>
+        <div id="footer-normal" class="footer-row">
+          <span id="hints" class="hints" aria-hidden="true"></span>
+          <button id="clear" type="button">Clear…</button>
+        </div>
+        <div id="confirm-clear" class="footer-row confirm" role="group" aria-labelledby="confirm-text" hidden>
+          <span id="confirm-text" class="confirm-text"></span>
+          <button id="confirm-cancel" type="button">Cancel</button>
+          <button id="confirm-ok" class="danger" type="button">Clear</button>
+        </div>
+      </footer>
+    </div>
     <p id="status" class="visually-hidden" aria-live="polite"></p>
     <script src="main.js"></script>
   </body>

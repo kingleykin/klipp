@@ -1,10 +1,20 @@
 //! Klipp desktop app.
 //!
-//! Milestone 1: records clipboard history in the background and shows it in a
-//! window with search, pin and delete. The global hotkey, tray icon and
-//! paste-on-select arrive in milestone 2.
+//! Lives in the menu bar (no Dock icon). A global shortcut (⌘⇧V on macOS,
+//! Super+V on Linux) toggles the history popup next to the text caret; choosing
+//! an entry pastes it into the app you were typing in. `klipp toggle` and friends
+//! control it over a Unix socket.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod ipc_server;
+#[cfg(target_os = "macos")]
+mod macos;
+mod placement;
+mod popup;
+mod shortcuts;
+mod single_instance;
+mod tray;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,31 +22,35 @@ use std::time::Duration;
 
 use klipp_core::store::InsertOutcome;
 use klipp_core::{Config, EntrySummary, Store, paths};
-use klipp_platform::Captured;
+use klipp_platform::{AppRef, Captured, system};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 /// Event sent to the window whenever the stored history changes.
 const HISTORY_CHANGED: &str = "history-changed";
+/// Event sent when the status (paused, problems…) changes.
+pub(crate) const STATUS_CHANGED: &str = "status-changed";
 /// Characters of each entry sent to the list view.
 const PREVIEW_CHARS: usize = 400;
 
 type SharedStore = Arc<Mutex<Store>>;
 
-struct AppState {
+pub struct AppState {
     /// `None` when the database could not be opened; `problems` says why.
     store: Option<SharedStore>,
     recording: AtomicBool,
+    paused: Arc<AtomicBool>,
     problems: Mutex<Vec<String>>,
     stop_watcher: Arc<AtomicBool>,
-}
-
-/// What the window shows above the list when something is wrong.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Status {
-    recording: bool,
-    problems: Vec<String>,
+    /// The app that had focus before the popup opened.
+    previous_app: Mutex<Option<AppRef>>,
+    /// Where the open popup is anchored (caret or pointer), for resizing in place.
+    anchor: Mutex<Option<placement::Area>>,
+    shortcuts: Mutex<Vec<shortcuts::Registered>>,
+    /// A paste was attempted without the Accessibility permission.
+    needs_accessibility: AtomicBool,
+    /// Bumped by every paste request; a pending ⌘V only fires if it is still the latest.
+    paste_generation: std::sync::atomic::AtomicU64,
 }
 
 impl AppState {
@@ -57,6 +71,29 @@ impl AppState {
         .await
         .map_err(|e| e.to_string())?
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShortcutView {
+    action: &'static str,
+    keys: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Status {
+    recording: bool,
+    paused: bool,
+    platform: &'static str,
+    /// Klipp may press ⌘V for you (always true where no permission exists).
+    can_paste: bool,
+    /// A paste failed for lack of permission, so the popup should explain.
+    needs_accessibility: bool,
+    reduce_transparency: bool,
+    popup_open: bool,
+    shortcuts: Vec<ShortcutView>,
+    problems: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -83,16 +120,64 @@ impl From<EntrySummary> for EntryView {
     }
 }
 
-fn notify(app: &AppHandle) {
+pub(crate) fn notify(app: &AppHandle) {
     if let Err(e) = app.emit(HISTORY_CHANGED, ()) {
         log::warn!("could not notify the window: {e}");
     }
 }
 
+pub(crate) fn set_paused(app: &AppHandle, paused: bool) {
+    app.state::<AppState>().paused.store(paused, Ordering::Relaxed);
+    tray::sync_pause(app, paused);
+    let _ = app.emit(STATUS_CHANGED, ());
+    log::info!("recording {}", if paused { "paused" } else { "resumed" });
+}
+
+pub(crate) fn clear_unpinned(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let Some(store) = state.store.clone() else { return };
+    let result = store
+        .lock()
+        .map_err(|_| "lock poisoned".to_string())
+        .and_then(|mut s| s.clear(true).map_err(|e| e.to_string()));
+    match result {
+        Ok(n) => {
+            log::info!("cleared {n} unpinned entries");
+            notify(app);
+        }
+        Err(e) => log::error!("could not clear history: {e}"),
+    }
+}
+
+// --- commands for the popup ---------------------------------------------------
+
 #[tauri::command]
-fn app_status(state: State<'_, AppState>) -> Status {
+fn app_status(app: AppHandle, state: State<'_, AppState>) -> Status {
     Status {
         recording: state.recording.load(Ordering::Relaxed),
+        paused: state.paused.load(Ordering::Relaxed),
+        platform: if cfg!(target_os = "macos") {
+            "macos"
+        } else {
+            "linux"
+        },
+        can_paste: system::accessibility_trusted(),
+        needs_accessibility: state.needs_accessibility.load(Ordering::Relaxed)
+            && !system::accessibility_trusted(),
+        reduce_transparency: system::reduce_transparency(),
+        popup_open: popup::is_open(&app),
+        shortcuts: state
+            .shortcuts
+            .lock()
+            .map(|list| {
+                list.iter()
+                    .map(|r| ShortcutView {
+                        action: r.action.label(),
+                        keys: r.display.clone(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         problems: state.problems.lock().map(|p| p.clone()).unwrap_or_default(),
     }
 }
@@ -145,21 +230,57 @@ async fn clear_history(
     Ok(n)
 }
 
+/// Copies entry `id` and, with `auto_paste`, pastes it into the app that was in
+/// front before the popup opened. Returns "copied …" or "pasting …".
+#[tauri::command]
+async fn paste_entry(app: AppHandle, id: i64, auto_paste: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || popup::paste(&app, Some(id), auto_paste))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Sets the popup height to fit its content (the width is fixed).
+#[tauri::command]
+fn fit_popup(app: AppHandle, height: f64) -> Result<(), String> {
+    if !height.is_finite() {
+        return Err("bad height".into());
+    }
+    popup::fit(&app, height).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_recording_paused(app: AppHandle, paused: bool) {
+    set_paused(&app, paused);
+}
+
+#[tauri::command]
+fn hide_popup(app: AppHandle) {
+    popup::hide(&app, true);
+}
+
+#[tauri::command]
+fn open_accessibility_settings() -> Result<(), String> {
+    system::open_accessibility_settings().map_err(|e| e.to_string())
+}
+
+// --- background recording -----------------------------------------------------
+
 /// Starts the background thread that records the clipboard into `store`.
-fn spawn_watcher(
-    app: AppHandle,
-    store: SharedStore,
-    config: &Config,
-    stop: Arc<AtomicBool>,
-) -> Result<(), String> {
+fn spawn_watcher(app: AppHandle, store: SharedStore, config: &Config) -> Result<(), String> {
     let source = klipp_platform::system_clipboard().map_err(|e| e.to_string())?;
     let interval = Duration::from_millis(config.history.poll_interval_ms);
     let max_items = config.history.max_items;
+    let state = app.state::<AppState>();
+    let stop = state.stop_watcher.clone();
+    let paused = state.paused.clone();
 
     std::thread::Builder::new()
         .name("klipp-watcher".into())
         .spawn(move || {
             klipp_platform::watch(source, interval, stop, |captured| {
+                if paused.load(Ordering::Relaxed) {
+                    return;
+                }
                 let text = match captured {
                     Captured::Text(text) => text,
                     Captured::Sensitive => {
@@ -186,40 +307,60 @@ fn spawn_watcher(
         .map_err(|e| format!("could not start the clipboard watcher: {e}"))
 }
 
-/// Loads the config. Returns `None` when history must not be recorded, because
-/// recording with fallback settings could prune entries the user meant to keep.
-fn load_config(problems: &mut Vec<String>) -> Option<Config> {
+/// Loads the config. The second value is `false` when history must not be
+/// recorded, because recording with fallback settings could prune entries the
+/// user meant to keep. Shortcuts fall back to the defaults, which is harmless.
+fn load_config(problems: &mut Vec<String>) -> (Config, bool) {
     let path = match paths::config_file() {
         Ok(p) => p,
         Err(e) => {
             problems.push(e.to_string());
-            return None;
+            return (Config::default(), false);
         }
     };
     let config = match Config::load(&path) {
         Ok(c) => c,
         Err(e) => {
             problems.push(format!("{e}. Recording is paused until the file is fixed."));
-            return None;
+            return (Config::default(), false);
         }
     };
     let history = config.history_problems();
-    for p in history.iter().chain(config.hotkey_problems().iter()) {
+    for p in &history {
         problems.push(format!("{}: {p}", path.display()));
     }
     if history.is_empty() {
-        Some(config)
+        (config, true)
     } else {
         problems.push("Recording is paused until [history] is fixed.".into());
-        None
+        (config, false)
     }
 }
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
+    // One Klipp per data directory. The lock is held until the process exits.
+    let _instance_lock = match single_instance::acquire() {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => {
+            if ipc_server::hand_over_to_running_instance() {
+                log::info!("Klipp is already running; asked it to show the history");
+            } else {
+                log::error!("Klipp is already running but did not answer");
+            }
+            return;
+        }
+        Err(e) => {
+            // Without the lock we cannot tell whether another Klipp owns the socket
+            // and the history, so do not start a second, competing instance.
+            log::error!("could not take the instance lock, not starting: {e}");
+            std::process::exit(1);
+        }
+    };
+
     let mut problems = Vec::new();
-    let config = load_config(&mut problems);
+    let (config, may_record) = load_config(&mut problems);
     let store = match paths::database_file().and_then(|p| Store::open(&p)) {
         Ok(s) => Some(Arc::new(Mutex::new(s))),
         Err(e) => {
@@ -230,33 +371,94 @@ fn main() {
     for p in &problems {
         log::error!("{p}");
     }
-    let stop_watcher = Arc::new(AtomicBool::new(false));
 
     let state = AppState {
         store: store.clone(),
         recording: AtomicBool::new(false),
+        paused: Arc::new(AtomicBool::new(false)),
         problems: Mutex::new(problems),
-        stop_watcher: stop_watcher.clone(),
+        stop_watcher: Arc::new(AtomicBool::new(false)),
+        previous_app: Mutex::new(None),
+        anchor: Mutex::new(None),
+        shortcuts: Mutex::new(Vec::new()),
+        needs_accessibility: AtomicBool::new(false),
+        paste_generation: std::sync::atomic::AtomicU64::new(0),
     };
 
     // State is managed before `setup`, because the window (and its first
     // `invoke`) can exist before `setup` runs.
     let result = tauri::Builder::default()
         .manage(state)
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(shortcuts::handle)
+                .build(),
+        )
         .setup(move |app| {
-            if let (Some(config), Some(store)) = (&config, store) {
-                let state = app.state::<AppState>();
-                match spawn_watcher(app.handle().clone(), store, config, stop_watcher) {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            let handle = app.handle().clone();
+            let state = app.state::<AppState>();
+            let mut new_problems = Vec::new();
+
+            let (registered, shortcut_problems) = shortcuts::register_all(&handle, &config.hotkeys);
+            new_problems.extend(shortcut_problems);
+            if let Ok(mut list) = state.shortcuts.lock() {
+                *list = registered;
+            }
+
+            if let Err(e) = ipc_server::start(handle.clone()) {
+                new_problems.push(format!("`klipp` commands will not reach the app: {e}"));
+            }
+
+            if let (true, Some(store)) = (may_record, store) {
+                match spawn_watcher(handle.clone(), store, &config) {
                     Ok(()) => state.recording.store(true, Ordering::Relaxed),
-                    Err(e) => {
-                        log::error!("{e}");
-                        if let Ok(mut p) = state.problems.lock() {
-                            p.push(e);
-                        }
-                    }
+                    Err(e) => new_problems.push(e),
                 }
             }
+
+            // The tray is a convenience: if it fails (say, no AppIndicator library
+            // on Linux), the shortcuts and `klipp toggle` still work.
+            if let Err(e) = tray::available().and_then(|()| tray::create(&handle).map_err(|e| e.to_string()))
+            {
+                new_problems.push(format!("The menu-bar icon is unavailable: {e}"));
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(win) = handle.get_webview_window(popup::LABEL) {
+                macos::allow_over_full_screen_apps(&win);
+            }
+
+            for p in &new_problems {
+                log::error!("{p}");
+            }
+            let has_problems = !new_problems.is_empty();
+            if let Ok(mut p) = state.problems.lock() {
+                p.extend(new_problems);
+            }
+
+            // Without the permission (macOS), or when something is wrong, open the
+            // popup at launch so the user sees why, instead of a silent tray icon.
+            if has_problems || !system::accessibility_trusted() {
+                popup::show(&handle);
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != popup::LABEL {
+                return;
+            }
+            match event {
+                // Clicking another app closes the popup, like a menu.
+                WindowEvent::Focused(false) => popup::hide(window.app_handle(), false),
+                // ⌘W / Alt+F4 must hide the popup, not destroy it for good.
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    popup::hide(window.app_handle(), true);
+                }
+                _ => {}
+            }
         })
         .invoke_handler(tauri::generate_handler![
             app_status,
@@ -264,17 +466,31 @@ fn main() {
             count_unpinned,
             set_pinned,
             delete_entry,
-            clear_history
+            clear_history,
+            paste_entry,
+            fit_popup,
+            set_recording_paused,
+            hide_popup,
+            open_accessibility_settings
         ])
         .build(tauri::generate_context!());
 
     match result {
-        Ok(app) => app.run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        Ok(app) => app.run(|app, event| match event {
+            // Closing the popup window must not quit the menu-bar app.
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            // Opening Klipp.app again while it runs (Finder, Spotlight, `open`).
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => popup::show(app),
+            RunEvent::Exit => {
                 app.state::<AppState>()
                     .stop_watcher
                     .store(true, Ordering::Relaxed);
+                if let Ok(socket) = paths::socket_file() {
+                    let _ = std::fs::remove_file(socket);
+                }
             }
+            _ => {}
         }),
         Err(e) => {
             log::error!("could not start Klipp: {e}");

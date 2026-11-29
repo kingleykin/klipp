@@ -7,6 +7,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use klipp_core::hotkey::Platform;
+use klipp_core::ipc::Request;
 use klipp_core::store::InsertOutcome;
 use klipp_core::{Config, Store, paths};
 use klipp_platform::Captured;
@@ -54,6 +55,24 @@ enum Command {
         #[arg(short, long)]
         yes: bool,
     },
+    /// Open the history popup, or close it if it is open (needs the app running).
+    /// Bind this to a desktop shortcut where apps cannot register their own (Wayland).
+    Toggle,
+    /// Open the history popup.
+    Open,
+    /// Close the history popup.
+    Close,
+    /// Put an entry on the clipboard (needs the app running).
+    Paste {
+        /// Entry id from `klipp list`; without it, the newest entry.
+        id: Option<i64>,
+        /// Also press the paste shortcut in the frontmost app. Careful from a
+        /// terminal: the text lands at your shell prompt.
+        #[arg(long)]
+        press: bool,
+    },
+    /// Show what the running app is doing.
+    Status,
     /// Inspect or create the config file.
     Config {
         #[command(subcommand)]
@@ -148,6 +167,23 @@ fn run_daemon() -> Result<()> {
     Ok(())
 }
 
+/// Sends a request to the running desktop app and prints its reply.
+fn ask_app(request: klipp_core::ipc::Request) -> Result<()> {
+    let socket = paths::socket_file()?;
+    let reply = klipp_core::ipc::send(&socket, request)
+        .with_context(|| "the Klipp app is not running (start it first)".to_string())?;
+    match reply.strip_prefix("error ") {
+        Some(message) => bail!("{message}"),
+        None => {
+            let detail = reply.strip_prefix("ok").unwrap_or(&reply).trim();
+            if !detail.is_empty() {
+                println!("{detail}");
+            }
+            Ok(())
+        }
+    }
+}
+
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let cli = Cli::parse();
@@ -155,6 +191,11 @@ fn main() -> Result<()> {
 
     match cli.command {
         Command::Daemon => run_daemon()?,
+        Command::Toggle => ask_app(Request::Toggle)?,
+        Command::Open => ask_app(Request::Show)?,
+        Command::Close => ask_app(Request::Hide)?,
+        Command::Paste { id, press } => ask_app(Request::Paste { id, press })?,
+        Command::Status => ask_app(Request::Status)?,
         Command::List { limit, search } => {
             let store = open_store()?;
             let entries = store.list(limit, search.as_deref(), 200)?;

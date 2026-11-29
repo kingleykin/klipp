@@ -6,6 +6,7 @@ pub mod config;
 pub mod error;
 mod fsutil;
 pub mod hotkey;
+pub mod ipc;
 pub mod paths;
 pub mod store;
 

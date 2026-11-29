@@ -12,21 +12,24 @@
       {
         "label": "main",
         "title": "Klipp",
-        "width": 400,
-        "height": 560,
-        "minWidth": 300,
-        "minHeight": 300,
+        "width": 380,
+        "height": 300,
+        "resizable": false,
+        "visible": false,
+        "decorations": false,
         "transparent": true,
-        "decorations": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visibleOnAllWorkspaces": true,
+        "shadow": true,
+        "focus": true,
         "windowEffects": {
           "effects": [
             "liquidGlassRegular",
             "popover"
           ],
-          "state": "followsWindowActiveState",
-          "radius": 22,
+          "state": "active",
+          "radius": 18,
           "color": "#6D6AFF14"
         }
       }

@@ -5,12 +5,15 @@
       {
         "label": "main",
         "title": "Klipp",
-        "width": 400,
-        "height": 560,
-        "minWidth": 300,
-        "minHeight": 300,
+        "width": 380,
+        "height": 300,
+        "resizable": false,
+        "visible": false,
+        "decorations": false,
         "transparent": false,
-        "decorations": true
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": true
       }
     ]
   }

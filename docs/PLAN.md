@@ -50,10 +50,11 @@ Cấu hình lưu trong `config.toml` (xem README).
 ## Lộ trình
 
 - [x] **1. Core:** workspace, SQLite, theo dõi clipboard trên macOS, cấu hình TOML, phân tích và kiểm tra phím tắt, CLI, cửa sổ lịch sử.
-- [ ] **2. Popup trên macOS:** ⌘⇧V bật/tắt popup, hiện tại caret, dán tự động (CGEvent, cần quyền Accessibility), tray icon, ẩn khỏi Dock. Đọc cài đặt "Reduce Transparency" của macOS từ phía native, vì WebView có thể chưa hỗ trợ `prefers-reduced-transparency`.
+- [x] **2. Popup trên macOS:** ⌘⇧V bật/tắt popup cạnh caret (hoặc con trỏ chuột), Enter/click/⌘1–9 để dán (CGEvent, cần quyền Accessibility), ⌘↵ chỉ copy, Esc đóng; tray icon trên thanh menu, không icon Dock; màn hình hướng dẫn cấp quyền và chế độ chỉ copy; popup co theo nội dung; chỉ chạy một bản; lệnh `klipp toggle|open|close|paste|status` qua Unix socket.
+  - Còn lại cho các bước sau: đọc cài đặt "Reduce Transparency" khi nó thay đổi lúc đang chạy; xem trước toàn bộ nội dung (phím Space); hoàn tác khi xóa; hiện app nguồn của mỗi mục.
 - [ ] **3. Trang cài đặt phím tắt:** ô ghi phím, kiểm tra trùng, đổi phím khi đang chạy, khôi phục khi lỗi, phát hiện trùng lúc chạy lần đầu.
 - [ ] **4. Linux:** X11 (XFixes, XTest), Wayland (data-control, GlobalShortcuts portal, `klipp toggle`, `wtype`/`ydotool`). Thử trên GNOME, KDE, Sway, Hyprland.
-- [ ] **5. Hoàn thiện và đóng gói:** ảnh, file, bỏ qua dữ liệu mật khẩu trên Linux (`x-kde-passwordManagerHint`), danh sách app loại trừ, autostart, `.dmg` / `.deb` / AppImage.
+- [ ] **5. Hoàn thiện và đóng gói:** ảnh, file, giữ định dạng gốc và "Paste as Plain Text", bỏ qua dữ liệu mật khẩu trên Linux (`x-kde-passwordManagerHint`), danh sách app loại trừ, autostart, `.dmg` / `.deb` / AppImage có chữ ký. Tìm phím "v" theo bố cục bàn phím hiện tại (Dvorak…) khi nhấn ⌘V. Trên Wayland: chuyển `XDG_ACTIVATION_TOKEN` từ `klipp toggle` để popup nhận focus.
 
 ## Rủi ro
 

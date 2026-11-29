@@ -16,6 +16,7 @@ Usage:
   python3 scripts/make_icon.py OUT.png SIZE      # one PNG
   python3 scripts/make_icon.py --all app/icons   # every PNG Tauri needs, plus an
                                                  # .iconset folder for `iconutil`
+  python3 scripts/make_icon.py --tray OUT.png    # 44 px menu-bar template icon
 """
 
 import math
@@ -62,9 +63,10 @@ class RRect:
         if qx > 0 and qy > 0:
             length = math.hypot(qx, qy)
             return length - self.r, sx * qx / length, sy * qy / length
+        # On a straight edge (or inside): distance to the nearest side.
         if qx > qy:
-            return max(qx, 0.0) - self.r if qy <= 0 else qx - self.r, sx, 0.0
-        return (max(qy, 0.0) - self.r if qx <= 0 else qy - self.r), 0.0, sy
+            return qx - self.r, sx, 0.0
+        return qy - self.r, 0.0, sy
 
     def t(self, y):
         """0 at the top edge, 1 at the bottom edge."""
@@ -272,6 +274,50 @@ def draw(size):
             + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
 
 
+def draw_tray(size=44):
+    """Menu-bar icon: the same stacked clippings as outlines, black on transparent.
+    macOS treats it as a template image and tints it for light and dark menu bars."""
+    # Map the artwork's bounding box (plus padding) onto the canvas.
+    box_x0, box_y0, box_x1, box_y1 = 150, 120, 874, 920
+    span = max(box_x1 - box_x0, box_y1 - box_y0)
+    ss = 4
+    k = size * ss / span
+    stroke = 64
+    lines = [RRect(300, y - 32, 300 + w, y + 32, 32) for y, w in ((520, 290), (680, 200))]
+
+    def alpha_at(x, y):
+        fd, _, _ = FRONT.sdf(x, y)
+        front_fill = coverage(fd, k)
+        front_ring = front_fill - coverage(fd + stroke, k)
+        bd, _, _ = BACK.sdf(x, y)
+        back_ring = (coverage(bd, k) - coverage(bd + stroke, k)) * (1 - coverage(fd - 40, k))
+        cd, _, _ = CLIP.sdf(x, y)
+        clip = coverage(cd, k)
+        mark = max(coverage(line.sdf(x, y)[0], k) for line in lines)
+        return clamp01(max(front_ring, back_ring, clip, mark))
+
+    rows = []
+    for py in range(size):
+        row = bytearray([0])
+        for px in range(size):
+            a = 0.0
+            for sy in range(ss):
+                for sx in range(ss):
+                    x = box_x0 - (span - (box_x1 - box_x0)) / 2 + ((px * ss + sx) + 0.5) / k
+                    y = box_y0 - (span - (box_y1 - box_y0)) / 2 + ((py * ss + sy) + 0.5) / k
+                    a += alpha_at(x, y)
+            row += bytes((0, 0, 0, round(255 * a / (ss * ss))))
+        rows.append(bytes(row))
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
 def write_all(out_dir):
     cache = {}
 
@@ -296,6 +342,9 @@ def write_all(out_dir):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--all":
         write_all(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--tray":
+        with open(sys.argv[2], "wb") as f:
+            f.write(draw_tray())
     elif len(sys.argv) == 3:
         with open(sys.argv[1], "wb") as f:
             f.write(draw(int(sys.argv[2])))

@@ -371,6 +371,18 @@ impl Store {
             .optional()?)
     }
 
+    /// The most recently copied or used entry, pinned or not.
+    pub fn newest(&self) -> Result<Option<Entry>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {ENTRY_COLUMNS} FROM entries ORDER BY last_used_at DESC, id DESC LIMIT 1"),
+                [],
+                row_to_entry,
+            )
+            .optional()?)
+    }
+
     /// Marks an entry as just used (e.g. pasted from the popup), moving it to the top.
     pub fn touch(&mut self, id: i64) -> Result<bool> {
         let tx = self
@@ -656,5 +668,17 @@ mod tests {
         s.insert_text("b", 10).unwrap();
         s.set_pinned(a, true).unwrap();
         assert_eq!(s.count_unpinned().unwrap(), 1);
+    }
+
+    #[test]
+    fn newest_ignores_pinning() {
+        let mut s = Store::open_in_memory().unwrap();
+        let InsertOutcome::Added(a) = s.insert_text("old pinned", 10).unwrap() else {
+            panic!()
+        };
+        s.set_pinned(a, true).unwrap();
+        s.insert_text("fresh", 10).unwrap();
+        assert_eq!(s.newest().unwrap().unwrap().content, "fresh");
+        assert!(Store::open_in_memory().unwrap().newest().unwrap().is_none());
     }
 }

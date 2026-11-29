@@ -64,3 +64,38 @@ pub(crate) fn restrict_if_exists(path: &Path) -> Result<()> {
         Ok(())
     }
 }
+
+/// Makes sure `dir` exists, is a real directory (not a symlink), belongs to the
+/// current user and is private (0700). Used for sockets in shared places like
+/// `/tmp`, where another user could otherwise create the path first.
+pub(crate) fn ensure_owned_private_dir(dir: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        match std::fs::DirBuilder::new().mode(0o700).create(dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(Error::io(dir, e)),
+        }
+        let meta = std::fs::symlink_metadata(dir).map_err(|e| Error::io(dir, e))?;
+        // Our uid is the owner of our home directory.
+        let home = directories::BaseDirs::new().ok_or(Error::NoHome)?;
+        let me = std::fs::metadata(home.home_dir())
+            .map_err(|e| Error::io(home.home_dir(), e))?
+            .uid();
+        if !meta.is_dir() || meta.uid() != me || meta.permissions().mode() & 0o077 != 0 {
+            return Err(Error::io(
+                dir,
+                std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "exists but is not a private directory owned by you",
+                ),
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+    }
+    Ok(())
+}
