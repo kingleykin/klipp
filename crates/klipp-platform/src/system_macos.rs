@@ -7,8 +7,11 @@ use objc2::rc::autoreleasepool;
 use objc2_app_kit::{
     NSApplicationActivationOptions, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSWorkspace,
 };
-use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFRetained, CFString, CFType, CGRect};
+use objc2_application_services::{
+    AXError, AXIsProcessTrusted, AXIsProcessTrustedWithOptions, AXUIElement, AXValue, AXValueType,
+    kAXTrustedCheckOptionPrompt,
+};
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFString, CFType, CGRect, kCFBooleanTrue};
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
 use objc2_foundation::{NSString, NSURL};
 
@@ -41,7 +44,15 @@ pub fn accessibility_trusted() -> bool {
     unsafe { AXIsProcessTrusted() }
 }
 
+/// Asks macOS to list Klipp under Privacy & Security → Accessibility (switched
+/// off, for the user to turn on) and shows the system's own prompt, then opens
+/// that settings page.
 pub fn open_accessibility_settings() -> Result<()> {
+    let prompt = unsafe { kAXTrustedCheckOptionPrompt };
+    if let Some(yes) = unsafe { kCFBooleanTrue } {
+        let options = CFDictionary::<CFString, CFBoolean>::from_slices(&[prompt], &[yes]);
+        unsafe { AXIsProcessTrustedWithOptions(Some(options.as_opaque())) };
+    }
     autoreleasepool(|_| {
         let url = NSURL::URLWithString(&NSString::from_str(
             "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
