@@ -1,0 +1,298 @@
+/* Klipp history window: Apple Liquid Glass styling.
+ *
+ * On macOS 26 the native window is Liquid Glass (older macOS: the popover material),
+ * see tauri.conf.json. Glass belongs to the chrome; anything with text on it gets a
+ * fill of at least 90 % so it stays readable over any wallpaper. Linux and "reduce
+ * transparency" use solid colours instead. */
+
+:root {
+  color-scheme: light dark;
+
+  --window: transparent;
+  --wash: rgb(241 243 255 / 0.12);
+
+  --surface: rgb(249 250 255 / 0.90);
+  --control: rgb(255 255 255 / 0.94);
+  --hover: rgb(239 241 252 / 0.96);
+
+  --text: #181b28;
+  --muted: #50576a;
+  --accent: #4f46e5;
+  --pin: #4338ca;
+
+  --border: rgb(70 77 112 / 0.24);
+  --rim: rgb(255 255 255 / 0.72);
+  --rim-bottom: rgb(46 42 99 / 0.12);
+  --sheen: rgb(255 255 255 / 0.26);
+  --control-shadow: rgb(32 29 80 / 0.08);
+
+  --selected-bg: #e5e7ff;
+  --danger: #a82432;
+  --danger-bg: #ffe5e9;
+  --warning-bg: #fff4d6;
+  --warning-text: #6b4a00;
+
+  --solid-window: #f2f3f8;
+  --solid-surface: #f9faff;
+  --solid-control: #ffffff;
+  --solid-hover: #eef0f9;
+
+  --radius-window: 22px;
+  --radius-row: 14px;
+  --radius-capsule: 999px;
+  --radius-key: 5px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wash: rgb(16 18 30 / 0.18);
+
+    --surface: rgb(37 41 54 / 0.90);
+    --control: rgb(42 46 61 / 0.94);
+    --hover: rgb(48 53 71 / 0.96);
+
+    --text: #f4f5ff;
+    --muted: #c3c9dc;
+    --accent: #bbb5ff;
+    --pin: #bbb5ff;
+
+    --border: rgb(203 210 255 / 0.26);
+    --rim: rgb(255 255 255 / 0.20);
+    --rim-bottom: rgb(0 0 0 / 0.32);
+    --sheen: rgb(255 255 255 / 0.04);
+    --control-shadow: rgb(0 0 0 / 0.20);
+
+    --selected-bg: #333862;
+    --danger: #ff9caa;
+    --danger-bg: #472c36;
+    --warning-bg: #3d3216;
+    --warning-text: #ffe2a0;
+
+    --solid-window: #1b1e28;
+    --solid-surface: #252936;
+    --solid-control: #2a2e3d;
+    --solid-hover: #303547;
+  }
+}
+
+/* Solid fallback: Linux (no system glass), and "reduce transparency". */
+:root[data-platform="linux"] {
+  --window: var(--solid-window);
+  --wash: var(--solid-window);
+  --surface: var(--solid-surface);
+  --control: var(--solid-control);
+  --hover: var(--solid-hover);
+  --rim: transparent;
+  --rim-bottom: transparent;
+  --sheen: transparent;
+  --control-shadow: transparent;
+  --radius-window: 0px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --window: var(--solid-window);
+    --wash: var(--solid-window);
+    --surface: var(--solid-surface);
+    --control: var(--solid-control);
+    --hover: var(--solid-hover);
+    --rim: transparent;
+    --rim-bottom: transparent;
+    --sheen: transparent;
+    --control-shadow: transparent;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+html { background: var(--window); }
+body {
+  background: var(--wash);
+  border-radius: var(--radius-window);
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 -1px 0 var(--rim-bottom);
+  color: var(--text);
+  font: 13px/18px -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Room for the traffic lights; dragging it moves the window. */
+.window-drag { height: 36px; flex: 0 0 36px; }
+:root[data-platform="linux"] .window-drag { display: none; }
+:root[data-platform="linux"] header { padding-top: 12px; }
+
+header { padding: 0 12px 12px; }
+.search-shell { position: relative; }
+.search-symbol {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+#search {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 40px;
+  padding: 10px 16px 10px 38px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-capsule);
+  background: linear-gradient(180deg, var(--sheen), transparent 55%), var(--control);
+  color: var(--text);
+  font: inherit;
+  box-shadow: inset 0 1px 0 var(--rim), 0 2px 6px var(--control-shadow);
+}
+#search::placeholder { color: var(--muted); opacity: 1; }
+#search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.banner {
+  margin: 0 12px 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-row);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.banner p { margin: 0; }
+.banner p + p { margin-top: 4px; }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; background: transparent; }
+#list {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 12px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  scroll-padding-block: 4px;
+}
+#list:focus-visible { outline: none; }
+#list:empty { display: none; }
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--rim);
+  cursor: default;
+}
+.entry:hover { background: var(--hover); }
+.entry.selected, .entry.selected:hover { background: var(--selected-bg); border-color: var(--accent); }
+#list:focus-visible .entry.selected { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.entry .body { flex: 1; min-width: 0; }
+.entry .text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.entry .meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.pin-badge { display: inline-flex; color: var(--pin); }
+.pin-badge svg { width: 12px; height: 12px; }
+
+.entry .actions { display: flex; gap: 4px; flex-shrink: 0; visibility: hidden; }
+.entry:hover .actions, .entry.selected .actions { visibility: visible; }
+.icon-button {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-capsule);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon-button svg { width: 16px; height: 16px; }
+.icon-button:hover { background: var(--control); color: var(--text); box-shadow: inset 0 1px 0 var(--rim); }
+.icon-button.pin[aria-pressed="true"] { color: var(--pin); }
+.icon-button.delete:hover { color: var(--danger); background: var(--danger-bg); }
+
+.state {
+  margin: auto;
+  padding: 20px 24px;
+  text-align: center;
+  max-width: 300px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-row);
+  box-shadow: inset 0 1px 0 var(--rim);
+}
+.state p { margin: 0; }
+.state-title { font-weight: 600; margin-bottom: 4px !important; }
+.state-sub { color: var(--muted); }
+.state.error { color: var(--danger); }
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--rim);
+  color: var(--muted);
+  font-size: 12px;
+}
+.hints { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 0 4px;
+  margin-right: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-key);
+  background: var(--control);
+  color: var(--muted);
+}
+#clear {
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 4px 12px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-capsule);
+  background: var(--control);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--rim);
+  cursor: pointer;
+}
+#clear:hover { background: var(--hover); }
+#clear.armed, #clear.armed:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -1,0 +1,19 @@
+[package]
+name = "klipp-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+directories = "6.0.0"
+hex = "0.4.3"
+rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
+serde = { version = "1.0.229", features = ["derive"] }
+sha2 = "0.11.2"
+thiserror = "2.0.21"
+toml = "1.2.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"

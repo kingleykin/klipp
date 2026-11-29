@@ -1,0 +1,94 @@
+# Klipp
+
+Clipboard history for macOS and Linux, in the spirit of Windows' <kbd>Win</kbd>+<kbd>V</kbd>.
+Written in Rust, with a [Tauri](https://tauri.app) window.
+
+> **Status: early development (milestone 1 of 5).** Klipp records clipboard history and
+> shows it in a window with search, pin and delete. The global shortcut that toggles the
+> popup, paste-on-select and the shortcut settings screen are next. See [docs/PLAN.md](docs/PLAN.md).
+
+## Planned behaviour
+
+| | macOS | Linux |
+|---|---|---|
+| Toggle the history popup | <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> | <kbd>Super</kbd>+<kbd>V</kbd> |
+| Paste newest entry as plain text | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>V</kbd> | <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
+
+Every shortcut can be changed in the app or in `config.toml`.
+
+## What works today
+
+- Records copied text in the background on macOS.
+- Linux support is **experimental and untested**: it polls through `arboard` (X11, or Wayland
+  compositors with the data-control protocol such as KDE and wlroots). GNOME on Wayland may not work.
+- Never records content that password managers mark as concealed or transient (macOS only for now;
+  on Linux, text copied from a password manager **is** recorded until milestone 4).
+- De-duplicates: copying something already in the history moves it to the top.
+- Keeps the newest 200 unpinned entries by default; pinned entries are never pruned.
+- `klipp` command-line tool: `daemon`, `list`, `show`, `pin`, `unpin`, `delete`, `clear`, `config`.
+- History window with search (case-insensitive, including Vietnamese and other non-ASCII text),
+  pin, delete and clear.
+
+## Privacy
+
+Clipboard history can contain secrets, so:
+
+- the database and its directory are created readable by your user only (0600 / 0700);
+- deleted entries are overwritten on disk (`secure_delete`) and flushed out of the write-ahead log;
+- if the config file has a problem, recording pauses instead of falling back to defaults, so a typo
+  can never make Klipp prune entries you meant to keep.
+
+## Build and run
+
+You need Rust 1.88 or newer. On Linux, also install the
+[Tauri system dependencies](https://v2.tauri.app/start/prerequisites/#linux).
+
+```bash
+cargo build --workspace
+cargo run -p klipp-app          # the desktop app
+cargo run -p klipp-cli -- list  # the CLI (binary name: klipp)
+```
+
+Set `KLIPP_HOME=/some/dir` to keep the config and database in one directory while developing.
+
+## Files
+
+| | macOS | Linux |
+|---|---|---|
+| Config | `~/Library/Application Support/klipp/config.toml` | `~/.config/klipp/config.toml` |
+| History | `~/Library/Application Support/klipp/history.sqlite3` | `~/.local/share/klipp/history.sqlite3` |
+
+Run `klipp config init` to write the default config, and `klipp config show` to check it.
+
+```toml
+[hotkeys]
+toggle_history = "Cmd+Shift+V"      # "Super+V" on Linux
+paste_plain_last = "Cmd+Alt+Shift+V"
+pause_recording = ""                 # empty = no shortcut
+clear_history = ""
+
+[history]
+max_items = 200          # unpinned entries to keep (1–10000); pinned ones never count
+poll_interval_ms = 250   # 50–5000
+```
+
+Unknown keys are errors, so typos are caught instead of silently ignored. Shortcuts need at least
+one modifier; letters, digits and Space need Ctrl or Cmd/Super so they cannot block typing.
+
+## Project layout
+
+```
+crates/klipp-core      config, hotkey parsing, SQLite history store (no OS code)
+crates/klipp-platform  clipboard access per OS
+crates/klipp-cli       the `klipp` command
+app/                   Tauri desktop app (Rust + plain HTML/JS UI in app/ui)
+```
+
+## Tiếng Việt
+
+Klipp là công cụ lịch sử clipboard cho macOS và Linux, giống <kbd>Win</kbd>+<kbd>V</kbd> trên Windows.
+Kế hoạch chi tiết bằng tiếng Việt nằm ở [docs/PLAN.md](docs/PLAN.md).
+
+## License
+
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.

@@ -1,0 +1,20 @@
+[package]
+name = "klipp-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+klipp-core = { version = "0.1.0", path = "../klipp-core" }
+log = "0.4.35"
+thiserror = "2.0.21"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3.7.0", features = ["wayland-data-control"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
+objc2-foundation = "0.3.2"

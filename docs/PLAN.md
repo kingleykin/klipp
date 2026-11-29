@@ -1,0 +1,62 @@
+# Kế hoạch phát triển Klipp
+
+Mục tiêu: công cụ lịch sử clipboard cho macOS và Linux, dùng giống <kbd>Win</kbd>+<kbd>V</kbd> trên Windows.
+
+## Phong cách thiết kế
+
+Theo ngôn ngữ **Liquid Glass** của macOS 26:
+- Cửa sổ dùng hiệu ứng `liquidGlassRegular` (macOS 26+), tự lùi về vật liệu `popover` trên macOS 15 trở xuống.
+- Kính chỉ dùng cho khung và nút điều khiển; mọi vùng có chữ có lớp nền ≥90% để đọc được trên mọi hình nền. Không dùng bóng chữ.
+- Linux và chế độ "Giảm độ trong suốt" dùng màu nền đặc (`tauri.linux.conf.json`, `data-platform="linux"`, `prefers-reduced-transparency`).
+- Icon: hai mẩu giấy xếp chồng và một kẹp, vẽ bằng các lớp trong mờ có viền sáng và bóng đổ (`scripts/make_icon.py`); bản 16/32px được vẽ riêng cho rõ nét.
+- Mọi thiết kế giao diện và icon đều lấy thêm góp ý từ Codex và opencode.
+
+## Phím tắt và cách bật/tắt
+
+| | Phím mặc định | Hành vi |
+|---|---|---|
+| macOS | ⌘⇧V | Nhấn lần 1 mở popup, nhấn lần 2 đóng |
+| Linux | Super+V | Như trên |
+
+Popup đóng khi nhấn lại phím tắt, nhấn Esc, click ra ngoài, hoặc sau khi chọn một mục để dán.
+Popup hiện gần vị trí con trỏ soạn thảo (macOS qua Accessibility API), nếu không lấy được thì hiện cạnh con trỏ chuột.
+
+Trùng phím cần lưu ý:
+- macOS: ⌘⇧V là "dán không định dạng" trong Slack, Google Docs, VS Code… Popup có Shift+Enter để dán văn bản thuần, bù lại chức năng này.
+- GNOME: Super+V đang mở khay thông báo. KDE: Super+V đang mở Klipper.
+- Lần chạy đầu, nếu không đăng ký được phím mặc định, app báo trùng phím, gợi ý phím khác và mở trang cài đặt.
+
+## Đăng ký phím tắt theo hệ thống
+
+| Hệ thống | Cách làm |
+|---|---|
+| macOS, Linux X11 | Crate `global-hotkey`, đổi phím ngay khi app đang chạy |
+| Wayland có GlobalShortcuts portal (KDE, GNOME 48+, Hyprland) | Crate `ashpd`; hệ thống hiện hộp thoại để người dùng xác nhận |
+| Wayland không có portal (Sway, GNOME cũ) | Lệnh `klipp toggle` qua Unix socket; app tự ghi phím tắt vào cấu hình DE (`gsettings`, `bindsym`) hoặc hướng dẫn người dùng |
+
+## Thiết lập phím tắt
+
+Các hành động: bật/tắt lịch sử, dán mục mới nhất dạng văn bản thuần, tạm dừng ghi, xóa lịch sử.
+
+Trang Cài đặt → Phím tắt:
+- Ô "Ghi phím": click rồi nhấn tổ hợp phím.
+- Kiểm tra: phải có phím bổ trợ, không trùng hành động khác, không phải phím hệ thống (⌘Q, ⌘Tab, Alt+F4…).
+- Đổi phím không cần khởi động lại; nếu phím mới không đăng ký được thì khôi phục phím cũ.
+- Nút Khôi phục mặc định và Xóa phím.
+- Trên Wayland dùng portal: nút "Đổi trong hệ thống…" mở hộp thoại của portal.
+
+Cấu hình lưu trong `config.toml` (xem README).
+
+## Lộ trình
+
+- [x] **1. Core:** workspace, SQLite, theo dõi clipboard trên macOS, cấu hình TOML, phân tích và kiểm tra phím tắt, CLI, cửa sổ lịch sử.
+- [ ] **2. Popup trên macOS:** ⌘⇧V bật/tắt popup, hiện tại caret, dán tự động (CGEvent, cần quyền Accessibility), tray icon, ẩn khỏi Dock. Đọc cài đặt "Reduce Transparency" của macOS từ phía native, vì WebView có thể chưa hỗ trợ `prefers-reduced-transparency`.
+- [ ] **3. Trang cài đặt phím tắt:** ô ghi phím, kiểm tra trùng, đổi phím khi đang chạy, khôi phục khi lỗi, phát hiện trùng lúc chạy lần đầu.
+- [ ] **4. Linux:** X11 (XFixes, XTest), Wayland (data-control, GlobalShortcuts portal, `klipp toggle`, `wtype`/`ydotool`). Thử trên GNOME, KDE, Sway, Hyprland.
+- [ ] **5. Hoàn thiện và đóng gói:** ảnh, file, bỏ qua dữ liệu mật khẩu trên Linux (`x-kde-passwordManagerHint`), danh sách app loại trừ, autostart, `.dmg` / `.deb` / AppImage.
+
+## Rủi ro
+
+- GNOME trên Wayland có thể không cho theo dõi clipboard ở nền; phương án dự phòng là một GNOME Shell extension nhỏ.
+- Quyền Accessibility trên macOS phải cấp thủ công; ký lại binary khi phát triển có thể phải cấp lại.
+- Trả focus về app cũ trước khi dán dễ lỗi với một số app; cần thử sớm ở bước 2.
