@@ -110,6 +110,7 @@ pub fn frontmost_app_info() -> Option<AppInfo> {
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
     fn TISCopyCurrentKeyboardLayoutInputSource() -> *mut c_void;
+    fn TISCopyCurrentASCIICapableKeyboardLayoutInputSource() -> *mut c_void;
     fn TISGetInputSourceProperty(source: *mut c_void, key: *const c_void) -> *const c_void;
     static kTISPropertyUnicodeKeyLayoutData: *const c_void;
     fn LMGetKbdType() -> u8;
@@ -138,20 +139,31 @@ unsafe extern "C" {
 /// remembers it for [`send_paste`]. Call it on the main thread (the text input
 /// APIs require it), e.g. when the popup opens.
 pub fn refresh_paste_key() {
+    // The current layout first; a layout without "v" (Russian, Greek…) uses the
+    // ASCII-capable layout macOS keeps for shortcuts; failing both, QWERTY.
+    let key = unsafe { paste_key_in(TISCopyCurrentKeyboardLayoutInputSource()) }
+        .or_else(|| unsafe { paste_key_in(TISCopyCurrentASCIICapableKeyboardLayoutInputSource()) })
+        .unwrap_or(KEY_V_QWERTY);
+    PASTE_KEY.store(key, Ordering::Relaxed);
+}
+
+/// The key code typing "v" with ⌘ in `source` (a +1 TIS input source, released here).
+unsafe fn paste_key_in(source: *mut c_void) -> Option<u16> {
     const KUC_KEY_ACTION_DISPLAY: u16 = 3;
     const KUC_KEY_TRANSLATE_NO_DEAD_KEYS: u32 = 1;
     const CMD_KEY_STATE: u32 = (1 << 8) >> 8; // cmdKey >> 8
 
+    if source.is_null() {
+        return None;
+    }
     unsafe {
-        let source = TISCopyCurrentKeyboardLayoutInputSource();
-        if source.is_null() {
-            return;
-        }
         let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
-        if !data.is_null() {
+        let found = if data.is_null() {
+            None
+        } else {
             let layout = CFDataGetBytePtr(data).cast::<c_void>();
             let kbd = u32::from(LMGetKbdType());
-            let found = (0u16..128).find(|&key| {
+            (0u16..128).find(|&key| {
                 let mut dead = 0u32;
                 let mut len = 0usize;
                 let mut chars = [0u16; 4];
@@ -168,12 +180,10 @@ pub fn refresh_paste_key() {
                     chars.as_mut_ptr(),
                 );
                 status == 0 && len == 1 && (chars[0] == u16::from(b'v') || chars[0] == u16::from(b'V'))
-            });
-            if let Some(key) = found {
-                PASTE_KEY.store(key, Ordering::Relaxed);
-            }
-        }
+            })
+        };
         CFRelease(source);
+        found
     }
 }
 

@@ -136,20 +136,78 @@ pub fn apply(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), Vec<String>> {
     Ok(())
 }
 
+/// Changes the shortcut of one action, leaving the others alone. If the new one
+/// cannot be registered, the action keeps its previous shortcut.
+pub fn rebind(app: &AppHandle, action: Action, hotkey: Option<&Hotkey>) -> Result<(), String> {
+    resume(app);
+    let state = app.state::<AppState>();
+    let gs = app.global_shortcut();
+    let mut list = state.shortcuts.lock().map_err(|_| "shortcuts unavailable")?;
+    let old = list
+        .iter()
+        .position(|r| r.action == action)
+        .map(|i| list.remove(i));
+    if let Some(old) = &old {
+        let _ = gs.unregister(old.shortcut);
+    }
+    let Some(hotkey) = hotkey else { return Ok(()) };
+    let shortcut = to_shortcut(hotkey)?;
+    match gs.register(shortcut) {
+        Ok(()) => {
+            list.push(Registered {
+                action,
+                shortcut,
+                display: hotkey.display(Platform::current()),
+            });
+            Ok(())
+        }
+        Err(e) => {
+            if let Some(old) = old
+                && gs.register(old.shortcut).is_ok()
+            {
+                list.push(old);
+            }
+            Err(e.to_string())
+        }
+    }
+}
+
 /// Turns Klipp's shortcuts off while the user records a new one in Settings, so
 /// pressing the current ⌘⇧V records it instead of opening the popup.
 pub fn suspend(app: &AppHandle) {
+    app.state::<AppState>()
+        .shortcuts_suspended
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     let _ = app.global_shortcut().unregister_all();
 }
 
-/// Turns them back on from the settings in effect.
+/// Turns them back on from the settings in effect, if they were suspended. Every
+/// shortcut that can be registered is, even if another one fails (as at start-up).
 pub fn resume(app: &AppHandle) {
-    let hotkeys = match app.state::<AppState>().config.read() {
+    let state = app.state::<AppState>();
+    if !state
+        .shortcuts_suspended
+        .swap(false, std::sync::atomic::Ordering::SeqCst)
+    {
+        return;
+    }
+    let hotkeys = match state.config.read() {
         Ok(c) => c.hotkeys.clone(),
         Err(_) => return,
     };
-    if let Err(problems) = apply(app, &hotkeys) {
+    install(app, &hotkeys);
+}
+
+/// Replaces the registered shortcuts with every one of `hotkeys` that can be
+/// registered (like at start-up); problems are logged, not fatal.
+pub fn install(app: &AppHandle, hotkeys: &Hotkeys) {
+    let _ = app.global_shortcut().unregister_all();
+    let (registered, problems) = register_all(app, hotkeys);
+    if !problems.is_empty() {
         log::warn!("shortcuts: {}", problems.join("; "));
+    }
+    if let Ok(mut list) = app.state::<AppState>().shortcuts.lock() {
+        *list = registered;
     }
 }
 
@@ -171,7 +229,7 @@ pub fn handle(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         Action::PasteLast => {
             let app = app.clone();
             std::thread::spawn(move || {
-                if let Err(e) = popup::paste(&app, None, true, false) {
+                if let Err(e) = popup::paste(&app, None, true, true) {
                     log::warn!("paste newest entry: {e}");
                 }
             });

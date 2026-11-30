@@ -2118,6 +2118,7 @@ version = "0.2.0"
 dependencies = [
  "arboard",
  "klipp-core",
+ "libc",
  "log",
  "objc2",
  "objc2-app-kit",

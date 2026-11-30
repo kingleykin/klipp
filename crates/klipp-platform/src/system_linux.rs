@@ -49,6 +49,8 @@ const TOOL_TIMEOUT: Duration = Duration::from_secs(2);
 const WTYPE_ARGS: &[&str] = &["-M", "ctrl", "v", "-m", "ctrl"];
 /// Linux input event codes: 29 = KEY_LEFTCTRL, 47 = KEY_V; `code:1` presses, `code:0` releases.
 const YDOTOOL_ARGS: &[&str] = &["key", "29:1", "47:1", "47:0", "29:0"];
+/// ydotool 0.1.x (Ubuntu 22.04) takes key names instead.
+const YDOTOOL_LEGACY_ARGS: &[&str] = &["key", "ctrl+v"];
 
 const NO_WAYLAND_TOOL: &str = "pasting for you on Wayland needs `wtype` (Sway, Hyprland and other wlroots \
      compositors) or `ydotool` (any compositor, with the ydotoold service running); install one, or press Ctrl+V";
@@ -92,19 +94,38 @@ pub fn write_image(png: &[u8]) -> Result<()> {
     })
 }
 
-/// The app owning the active window, named after its process (X11 only), e.g.
-/// "firefox". The process name doubles as the id for excluding apps.
+/// The app owning the active window (X11 only), identified by its window class,
+/// e.g. "firefox" or "org.gnome.Nautilus", which is what Settings asks for when
+/// excluding apps. (Process names are cut at 15 characters and may be renamed.)
 pub fn frontmost_app_info() -> Option<crate::AppInfo> {
-    let pid = frontmost_app()?.pid;
-    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
-    let name = comm.trim().to_string();
-    (!name.is_empty()).then(|| crate::AppInfo {
-        name: name.clone(),
-        id: Some(name),
+    if Session::current() != Session::X11 {
+        return None;
+    }
+    let (conn, root) = x11_connect().ok()?;
+    let atoms = Atoms::new(&conn).ok()?.reply().ok()?;
+    let window = first_u32(&conn, root, atoms._NET_ACTIVE_WINDOW, AtomEnum::WINDOW).filter(|&w| w != NONE)?;
+    let reply = conn
+        .get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+        .ok()?
+        .reply()
+        .ok()?;
+    let class = window_class(&reply.value)?;
+    Some(crate::AppInfo {
+        name: class.clone(),
+        id: Some(class),
     })
 }
 
-/// Not listed on Linux; Settings lets you type the process name instead.
+/// The class part of a WM_CLASS value ("instance\0class\0"), the app's stable name.
+fn window_class(value: &[u8]) -> Option<String> {
+    let mut parts = value.split(|&b| b == 0).filter(|p| !p.is_empty());
+    let instance = parts.next()?;
+    let class = parts.next().unwrap_or(instance);
+    let class = String::from_utf8_lossy(class).trim().to_string();
+    (!class.is_empty()).then_some(class)
+}
+
+/// Not listed on Linux; Settings lets you type the window class instead.
 pub fn running_apps() -> Vec<crate::AppInfo> {
     Vec::new()
 }
@@ -135,9 +156,26 @@ pub fn send_paste(target: AppRef) -> Result<()> {
     match Session::current() {
         Session::X11 => x11_paste(target),
         Session::Wayland => {
-            let (tool, args) =
-                wayland_paste_tool().ok_or_else(|| Error::Unsupported(NO_WAYLAND_TOOL.into()))?;
-            run_tool(&tool, args)
+            // wtype fails on compositors without the virtual-keyboard protocol
+            // (GNOME, KDE), and ydotool 0.1 (Ubuntu 22.04) takes a different
+            // syntax than 1.x: try each in turn until one works.
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let attempts: [(&str, &[&str]); 3] = [
+                ("wtype", WTYPE_ARGS),
+                ("ydotool", YDOTOOL_ARGS),
+                ("ydotool", YDOTOOL_LEGACY_ARGS),
+            ];
+            let mut last_error = None;
+            for (name, args) in attempts {
+                let Some(tool) = find_in_path(name, &path) else {
+                    continue;
+                };
+                match run_tool(&tool, args) {
+                    Ok(()) => return Ok(()),
+                    Err(e) => last_error = Some(e),
+                }
+            }
+            Err(last_error.unwrap_or_else(|| Error::Unsupported(NO_WAYLAND_TOOL.into())))
         }
         Session::None => Err(Error::Unsupported("no graphical session to paste into".into())),
     }
@@ -497,6 +535,17 @@ fn run_tool(tool: &Path, args: &[&str]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_class_from_wm_class() {
+        assert_eq!(window_class(b"navigator\0firefox\0").as_deref(), Some("firefox"));
+        assert_eq!(
+            window_class(b"gnome-terminal-server\0Gnome-terminal\0").as_deref(),
+            Some("Gnome-terminal")
+        );
+        assert_eq!(window_class(b"only\0").as_deref(), Some("only"));
+        assert_eq!(window_class(b"").as_deref(), None);
+    }
 
     #[test]
     fn keycode_lookup_prefers_unshifted() {

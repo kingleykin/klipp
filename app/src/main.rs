@@ -58,7 +58,30 @@ pub struct AppState {
     config_writable: bool,
     /// Recently deleted entries, newest last, for Undo.
     undo: Mutex<Vec<(klipp_core::Snapshot, std::time::Instant)>>,
+    /// Serializes config read-change-save-publish, so concurrent Settings changes
+    /// cannot lose each other.
+    settings_lock: Mutex<()>,
+    /// Serializes paste requests from the generation bump to the clipboard write,
+    /// so an older request can never overwrite a newer one's content.
+    paste_lock: Mutex<()>,
+    /// Shortcuts are off while Settings records a new one.
+    shortcuts_suspended: AtomicBool,
+    /// What Klipp itself last put on the clipboard, so the watcher does not record
+    /// it again (which would, say, drop the formatting after a plain-text paste).
+    own_write: Mutex<Option<OwnWrite>>,
 }
+
+/// Content Klipp wrote to the clipboard and when.
+pub(crate) struct OwnWrite {
+    /// The text written, or `None` for an image.
+    pub text: Option<String>,
+    pub at: std::time::Instant,
+}
+
+/// The watcher ignores a capture matching Klipp's own write within this time.
+const OWN_WRITE_WINDOW: Duration = Duration::from_secs(3);
+/// Deleted entries kept for Undo at most (oldest dropped first).
+const UNDO_MAX: usize = 20;
 
 /// How long a deleted entry can be brought back.
 const UNDO_WINDOW: Duration = Duration::from_secs(5);
@@ -236,7 +259,17 @@ async fn delete_entry(app: AppHandle, state: State<'_, AppState>, id: i64) -> Re
     if let (Some(snap), Ok(mut undo)) = (snapshot, state.undo.lock()) {
         undo.retain(|(_, at)| at.elapsed() < UNDO_WINDOW);
         undo.push((snap, std::time::Instant::now()));
+        let excess = undo.len().saturating_sub(UNDO_MAX);
+        undo.drain(..excess);
     }
+    // Drop the copy from memory once Undo is no longer possible.
+    let expire = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(UNDO_WINDOW + Duration::from_millis(100));
+        if let Ok(mut undo) = expire.state::<AppState>().undo.lock() {
+            undo.retain(|(_, at)| at.elapsed() < UNDO_WINDOW);
+        }
+    });
     notify(&app);
     Ok(deleted)
 }
@@ -265,6 +298,10 @@ async fn clear_history(
     state: State<'_, AppState>,
     keep_pinned: bool,
 ) -> Result<usize, String> {
+    // Undo is for single deletes; it must not bring back entries cleared in bulk.
+    if let Ok(mut undo) = state.undo.lock() {
+        undo.clear();
+    }
     let n = state.with_store(move |s| s.clear(keep_pinned)).await?;
     notify(&app);
     Ok(n)
@@ -408,11 +445,30 @@ fn spawn_watcher(app: AppHandle, store: SharedStore, interval: Duration) -> Resu
                     Err(_) => return,
                 };
                 let from = system::frontmost_app_info().filter(|a| a.id.as_deref() != Some(own_id.as_str()));
+                // Same check by process, for platforms whose ids are not bundle ids.
+                let from = from
+                    .filter(|_| system::frontmost_app().map(|a| a.pid) != Some(std::process::id() as i32));
                 if let Some(id) = from.as_ref().and_then(|a| a.id.as_deref())
                     && privacy.is_excluded(id)
                 {
                     log::debug!("ignored a copy from excluded app {id}");
                     return;
+                }
+                // Klipp's own paste coming back: already in the history.
+                let state = app.state::<AppState>();
+                if let Ok(mut own) = state.own_write.lock()
+                    && let Some(w) = own.as_ref()
+                    && w.at.elapsed() < OWN_WRITE_WINDOW
+                {
+                    let ours = match (&captured, &w.text) {
+                        (Captured::Text(t) | Captured::Formatted { text: t, .. }, Some(mine)) => t == mine,
+                        (Captured::Image(_), None) => true,
+                        _ => false,
+                    };
+                    if ours {
+                        *own = None;
+                        return;
+                    }
                 }
                 let clip = match captured {
                     Captured::Text(text) => Clip::plain(text),
@@ -531,6 +587,10 @@ fn main() {
         config: Arc::new(std::sync::RwLock::new(config.clone())),
         config_writable,
         undo: Mutex::new(Vec::new()),
+        settings_lock: Mutex::new(()),
+        paste_lock: Mutex::new(()),
+        shortcuts_suspended: AtomicBool::new(false),
+        own_write: Mutex::new(None),
     };
 
     // State is managed before `setup`, because the window (and its first
@@ -548,7 +608,11 @@ fn main() {
         )
         .setup(move |app| {
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                // Before any paste: setup runs on the main thread, as the lookup needs.
+                system::refresh_paste_key();
+            }
 
             let handle = app.handle().clone();
             let state = app.state::<AppState>();

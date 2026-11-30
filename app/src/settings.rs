@@ -61,7 +61,14 @@ fn save(state: &AppState, config: &Config) -> Result<(), String> {
 /// Applies `change` to a copy of the config, saves it, and only then makes it the
 /// config in effect.
 fn update(state: &AppState, change: impl FnOnce(&mut Config)) -> Result<Config, String> {
-    let mut config = state.config.read().map_err(|_| "settings unavailable")?.clone();
+    let _serial = state.settings_lock.lock().map_err(|_| "settings unavailable")?;
+    // Start from the file on disk, so edits made by hand while Klipp runs are kept.
+    let path = paths::config_file().map_err(|e| e.to_string())?;
+    let mut config = if path.exists() {
+        Config::load(&path).map_err(|e| format!("config.toml has a problem, fix it first: {e}"))?
+    } else {
+        state.config.read().map_err(|_| "settings unavailable")?.clone()
+    };
     change(&mut config);
     save(state, &config)?;
     *state.config.write().map_err(|_| "settings unavailable")? = config.clone();
@@ -122,7 +129,8 @@ fn binding_mut(hotkeys: &mut klipp_core::config::Hotkeys, action: Action) -> &mu
 }
 
 #[tauri::command]
-pub fn get_settings(state: State<'_, AppState>) -> Result<SettingsView, String> {
+pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> Result<SettingsView, String> {
+    use tauri_plugin_autostart::ManagerExt;
     let config = state.config.read().map_err(|_| "settings unavailable")?.clone();
     let defaults = Config::default();
     let running = system::running_apps();
@@ -152,7 +160,11 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<SettingsView, String> 
         max_items: config.history.max_items,
         max_items_limit: MAX_ITEMS_LIMIT,
         poll_interval_ms: config.history.poll_interval_ms,
-        launch_at_login: config.general.launch_at_login,
+        // What the system will actually do at login, not just what was saved.
+        launch_at_login: app
+            .autolaunch()
+            .is_enabled()
+            .unwrap_or(config.general.launch_at_login),
         excluded_apps: config
             .privacy
             .excluded_apps
@@ -180,10 +192,13 @@ pub fn set_shortcut(
     let action = Action::from_config_name(&action).ok_or("unknown action")?;
     let platform = Platform::current();
     let hotkey = match keys.as_deref() {
-        Some(k) => Some(
-            Hotkey::parse(k)
-                .map_err(|_| "Add a modifier such as Command, Control, or Option.".to_string())?,
-        ),
+        Some(k) => Some(Hotkey::parse(k).map_err(|e| match e {
+            klipp_core::Error::Hotkey { reason, .. } if reason.contains("modifier") => {
+                "Add a modifier such as Command, Control, or Option.".to_string()
+            }
+            klipp_core::Error::Hotkey { reason, .. } => format!("Can't use this shortcut: {reason}."),
+            other => other.to_string(),
+        })?),
         None => None,
     };
     let previous = state.config.read().map_err(|_| "settings unavailable")?.clone();
@@ -201,18 +216,18 @@ pub fn set_shortcut(
             ));
         }
     }
-    let mut next = previous.hotkeys.clone();
-    *binding_mut(&mut next, action) = Binding(hotkey.clone());
+    let old_hotkey = binding_for(&previous.hotkeys, action).0.clone();
 
-    if let Err(problems) = shortcuts::apply(&app, &next) {
-        log::warn!("new shortcut rejected: {}", problems.join("; "));
-        let _ = shortcuts::apply(&app, &previous.hotkeys);
+    // Only this action's shortcut changes; the others keep working whatever happens.
+    if let Err(e) = shortcuts::rebind(&app, action, hotkey.as_ref()) {
+        log::warn!("new shortcut rejected: {e}");
         return Err(
             "Couldn't register this shortcut. Another app may be using it. Previous shortcut kept.".into(),
         );
     }
-    if let Err(e) = update(&state, |c| c.hotkeys = next) {
-        let _ = shortcuts::apply(&app, &previous.hotkeys);
+    let new_binding = Binding(hotkey.clone());
+    if let Err(e) = update(&state, |c| *binding_mut(&mut c.hotkeys, action) = new_binding) {
+        let _ = shortcuts::rebind(&app, action, old_hotkey.as_ref());
         return Err(format!("Couldn't save. Previous shortcut kept. ({e})"));
     }
     crate::tray::refresh(&app);
@@ -228,12 +243,13 @@ pub fn restore_default_shortcuts(app: AppHandle, state: State<'_, AppState>) -> 
         .hotkeys
         .clone();
     let defaults = Config::default().hotkeys;
+    shortcuts::resume(&app);
     if shortcuts::apply(&app, &defaults).is_err() {
-        let _ = shortcuts::apply(&app, &previous);
+        shortcuts::install(&app, &previous);
         return Err("Couldn't restore defaults. Current shortcuts kept.".into());
     }
     if let Err(e) = update(&state, |c| c.hotkeys = defaults) {
-        let _ = shortcuts::apply(&app, &previous);
+        shortcuts::install(&app, &previous);
         return Err(format!(
             "Couldn't restore defaults. Current shortcuts kept. ({e})"
         ));
@@ -290,6 +306,7 @@ pub fn set_launch_at_login(
 ) -> Result<bool, String> {
     use tauri_plugin_autostart::ManagerExt;
     let launcher = app.autolaunch();
+    let before = launcher.is_enabled().unwrap_or(!enabled);
     let result = if enabled {
         launcher.enable()
     } else {
@@ -297,7 +314,15 @@ pub fn set_launch_at_login(
     };
     result.map_err(|e| format!("Couldn't change this setting. Try again. ({e})"))?;
     let actual = launcher.is_enabled().unwrap_or(enabled);
-    update(&state, |c| c.general.launch_at_login = actual)?;
+    if let Err(e) = update(&state, |c| c.general.launch_at_login = actual) {
+        // Keep the login item and the config in agreement.
+        let _ = if before {
+            launcher.enable()
+        } else {
+            launcher.disable()
+        };
+        return Err(e);
+    }
     Ok(actual)
 }
 
@@ -348,25 +373,41 @@ pub fn remove_excluded_app(state: State<'_, AppState>, id: String) -> Result<(),
     .map(|_| ())
 }
 
+/// Starts `program` without waiting for it (some `xdg-open` setups block until
+/// the opened app quits, which would freeze the window), reaping it later.
+fn launch(program: &str, arg: &std::ffi::OsStr) -> Result<(), String> {
+    let mut child = std::process::Command::new(program)
+        .arg(arg)
+        .spawn()
+        .map_err(|e| format!("could not run {program}: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 /// Shows config.toml in Finder (macOS) or opens its folder (Linux).
 #[tauri::command]
 pub fn reveal_config() -> Result<(), String> {
     let path = paths::config_file().map_err(|e| e.to_string())?;
-    let status = if cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") {
         let target = if path.exists() {
             path
         } else {
             paths::config_dir().map_err(|e| e.to_string())?
         };
-        std::process::Command::new("open").arg("-R").arg(target).status()
+        let mut child = std::process::Command::new("open")
+            .arg("-R")
+            .arg(target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
     } else {
         let dir = paths::config_dir().map_err(|e| e.to_string())?;
-        std::process::Command::new("xdg-open").arg(dir).status()
-    };
-    match status {
-        Ok(s) if s.success() => Ok(()),
-        Ok(s) => Err(format!("the file manager exited with {s}")),
-        Err(e) => Err(e.to_string()),
+        launch("xdg-open", dir.as_os_str())
     }
 }
 
@@ -384,11 +425,7 @@ pub fn open_project_page() -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    std::process::Command::new(opener)
-        .arg(URL)
-        .status()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    launch(opener, std::ffi::OsStr::new(URL))
 }
 
 #[cfg(test)]

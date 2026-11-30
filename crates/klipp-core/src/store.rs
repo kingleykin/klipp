@@ -289,6 +289,12 @@ impl Store {
         register_functions(&conn)?;
         let mut store = Store { conn };
         store.migrate()?;
+        // A connection without foreign keys on (an older Klipp, the sqlite3 shell)
+        // can delete entries and leave their image data behind.
+        store.conn.execute(
+            "DELETE FROM images WHERE entry_id NOT IN (SELECT id FROM entries)",
+            [],
+        )?;
         Ok(store)
     }
 

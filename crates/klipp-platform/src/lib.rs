@@ -116,16 +116,34 @@ pub fn watch(
     mut on_capture: impl FnMut(Captured),
 ) {
     const ERROR_LOG_EVERY: Duration = Duration::from_secs(30);
+    /// After this many failed polls in a row (a compositor or X server restart,
+    /// say), the clipboard connection is set up again.
+    const REBUILD_AFTER_ERRORS: u32 = 40;
     let mut last_error_log: Option<Instant> = None;
+    let mut errors_in_a_row = 0u32;
 
     while !stop.load(Ordering::Relaxed) {
         match source.poll() {
-            Ok(Some(captured)) => on_capture(captured),
-            Ok(None) => {}
+            Ok(Some(captured)) => {
+                errors_in_a_row = 0;
+                on_capture(captured);
+            }
+            Ok(None) => errors_in_a_row = 0,
             Err(e) => {
+                errors_in_a_row += 1;
                 if last_error_log.is_none_or(|t| t.elapsed() >= ERROR_LOG_EVERY) {
                     log::warn!("could not read the clipboard: {e}");
                     last_error_log = Some(Instant::now());
+                }
+                if errors_in_a_row >= REBUILD_AFTER_ERRORS {
+                    errors_in_a_row = 0;
+                    match system_clipboard() {
+                        Ok(fresh) => {
+                            log::info!("reconnected to the clipboard");
+                            source = fresh;
+                        }
+                        Err(e) => log::warn!("could not reconnect to the clipboard: {e}"),
+                    }
                 }
             }
         }

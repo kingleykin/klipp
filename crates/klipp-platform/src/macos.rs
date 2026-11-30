@@ -4,7 +4,9 @@ use objc2_foundation::NSString;
 
 /// Larger formatting or images are not read at all (the plain text still is).
 const MAX_FORMATTED_BYTES: usize = 2 * 1024 * 1024;
-const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+const MAX_PNG_BYTES: usize = 25 * 1024 * 1024;
+/// Many apps offer only uncompressed TIFF (a 4K image is ~33 MB of it).
+const MAX_TIFF_BYTES: usize = 128 * 1024 * 1024;
 
 /// The pasteboard's data for `uti`, unless it is missing or larger than `max`.
 fn read_data(pb: &NSPasteboard, uti: &str, max: usize) -> Option<Vec<u8>> {
@@ -70,8 +72,8 @@ impl ClipboardSource for Pasteboard {
                 } else {
                     Captured::Text(text)
                 }
-            } else if let Some(image) = read_data(&pb, "public.png", MAX_IMAGE_BYTES)
-                .or_else(|| read_data(&pb, "public.tiff", MAX_IMAGE_BYTES))
+            } else if let Some(image) = read_data(&pb, "public.png", MAX_PNG_BYTES)
+                .or_else(|| read_data(&pb, "public.tiff", MAX_TIFF_BYTES))
             {
                 Captured::Image(image)
             } else {

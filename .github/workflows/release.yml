@@ -65,6 +65,9 @@ jobs:
           cargo build --release --locked -p klipp-cli --target ${{ matrix.target }}
           mkdir -p dist
           cp target/${{ matrix.target }}/release/klipp dist/klipp
+          # Tauri signs only its own binary; an unsigned extra executable (the
+          # x86_64 linker does not sign by default) would fail the bundle signature.
+          if [ "$RUNNER_OS" = "macOS" ]; then codesign --force --sign - dist/klipp; fi
 
       - name: Build the installers
         working-directory: app
@@ -85,9 +88,18 @@ jobs:
           name: klipp-${{ matrix.target }}
           path: out/*
 
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  # One job creates the (draft) release with every file, so parallel builds
+  # cannot race and create several drafts.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
         with:
           files: out/*
           draft: true

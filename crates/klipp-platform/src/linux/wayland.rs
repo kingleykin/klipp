@@ -7,9 +7,10 @@
 //! being transferred. GNOME (Mutter) does not implement data-control; there
 //! [`DataControlSource::new`] fails and Klipp falls back to XWayland or polling.
 
-use std::io::Read;
+use std::io::{ErrorKind, Read};
+use std::os::fd::AsRawFd;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wl_clipboard_rs::paste::Seat;
 use wl_clipboard_rs::watch::{CancelHandle, ClipboardEvent, ClipboardType, Watcher};
@@ -103,25 +104,50 @@ fn run(watcher: &mut Watcher, tx: &mpsc::Sender<Result<Captured>>) {
 
 /// Reads at most [`MAX_TEXT_BYTES`] from the pipe (`None` if there is more), giving
 /// up after [`TRANSFER_TIMEOUT`] so an app that never closes its end cannot stall
-/// the watcher. The reading thread is then left to finish on its own.
-fn read_capped(pipe: impl Read + Send + 'static) -> Result<Option<Vec<u8>>> {
-    let (tx, rx) = mpsc::sync_channel(1);
-    std::thread::Builder::new()
-        .name("klipp-wayland-transfer".into())
-        .spawn(move || {
-            let mut bytes = Vec::new();
-            let result = pipe
-                .take(MAX_TEXT_BYTES as u64 + 1)
-                .read_to_end(&mut bytes)
-                .map(|_| (bytes.len() <= MAX_TEXT_BYTES).then_some(bytes));
-            let _ = tx.send(result);
-        })
-        .map_err(|e| Error::Backend(e.to_string()))?;
-    match rx.recv_timeout(TRANSFER_TIMEOUT) {
-        Ok(result) => result.map_err(|e| Error::Backend(format!("reading the clipboard: {e}"))),
-        Err(_) => Err(Error::Backend(
-            "the app that owns the clipboard did not answer".into(),
-        )),
+/// the watcher. Reads are non-blocking with a deadline, and the pipe is closed on
+/// return, so a stuck transfer leaves no thread or file descriptor behind.
+fn read_capped<P: Read + AsRawFd>(mut pipe: P) -> Result<Option<Vec<u8>>> {
+    let fd = pipe.as_raw_fd();
+    // SAFETY: `fd` is the open pipe owned by `pipe`, which outlives these calls.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags < 0 || libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
+            return Err(Error::Backend(
+                "could not make the clipboard pipe non-blocking".into(),
+            ));
+        }
+    }
+    let deadline = Instant::now() + TRANSFER_TIMEOUT;
+    let mut bytes = Vec::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        match pipe.read(&mut buf) {
+            Ok(0) => return Ok(Some(bytes)),
+            Ok(n) => {
+                bytes.extend_from_slice(&buf[..n]);
+                if bytes.len() > MAX_TEXT_BYTES {
+                    return Ok(None);
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(Error::Backend(
+                        "the app that owns the clipboard did not answer".into(),
+                    ));
+                }
+                let mut pfd = libc::pollfd {
+                    fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                let ms = remaining.as_millis().clamp(1, i32::MAX as u128) as i32;
+                // SAFETY: one valid pollfd; a failure (EINTR) just loops again.
+                unsafe { libc::poll(&mut pfd, 1, ms) };
+            }
+            Err(e) => return Err(Error::Backend(format!("reading the clipboard: {e}"))),
+        }
     }
 }
 

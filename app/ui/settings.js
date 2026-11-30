@@ -379,16 +379,21 @@ function renderExcluded() {
   );
 }
 
-let runningApps = [];
+let runningApps = null;
 
 function renderRunning() {
   const q = $("app-search").value.trim().toLowerCase();
-  const matches = runningApps.filter((a) => !q || a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
+  const matches = (runningApps ?? []).filter((a) => !q || a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
   const list = $("running");
   if (!matches.length) {
     const li = document.createElement("li");
     li.className = "helper";
-    li.textContent = runningApps.length ? "No matching apps" : "Finding running apps…";
+    li.textContent =
+      runningApps === null
+        ? "Finding running apps…"
+        : runningApps.length
+          ? "No matching apps"
+          : "Running apps can't be listed here. Use the App ID tab.";
     list.replaceChildren(li);
     return;
   }
@@ -432,7 +437,7 @@ function selectTab(manual) {
 $("add-app").addEventListener("click", async () => {
   $("picker").hidden = false;
   selectTab(false);
-  runningApps = [];
+  runningApps = null;
   renderRunning();
   runningApps = await invoke("running_apps").catch(() => []);
   renderRunning();

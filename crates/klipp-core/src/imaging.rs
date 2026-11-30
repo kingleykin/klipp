@@ -7,7 +7,10 @@ use image::{DynamicImage, ImageFormat, ImageReader, imageops::FilterType};
 
 use crate::{Error, Result};
 
-/// Images larger than this (encoded) are not recorded.
+/// Copied image data larger than this is not read. Many apps offer only
+/// uncompressed TIFF, so this allows a 4K or 5K screenshot.
+pub const MAX_INPUT_BYTES: usize = 128 * 1024 * 1024;
+/// Images whose PNG is larger than this are not stored.
 pub const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 /// Images with more pixels than this are not recorded (a decoded 8K screenshot is
 /// ~130 MB of RGBA; this keeps memory bounded).
@@ -31,7 +34,7 @@ fn bad(reason: impl Into<String>) -> Error {
 /// Decodes `bytes` (format detected from the data), re-encodes it as PNG if
 /// needed and makes a thumbnail.
 pub fn prepare(bytes: &[u8]) -> Result<PreparedImage> {
-    if bytes.len() > MAX_IMAGE_BYTES {
+    if bytes.len() > MAX_INPUT_BYTES {
         return Err(bad("image is too large to keep"));
     }
     let reader = ImageReader::new(Cursor::new(bytes))
@@ -49,6 +52,9 @@ pub fn prepare(bytes: &[u8]) -> Result<PreparedImage> {
     } else {
         encode_png(&decoded)?
     };
+    if png.len() > MAX_IMAGE_BYTES {
+        return Err(bad("image is too large to keep"));
+    }
     let thumbnail = decoded.resize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, FilterType::Triangle);
     Ok(PreparedImage {
         png,

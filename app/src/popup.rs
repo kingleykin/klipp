@@ -200,9 +200,19 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
         })?
     };
 
+    // One request at a time from here to the clipboard write: an older request
+    // (say, a large image still being read) can never overwrite a newer one.
+    let _writing = state.paste_lock.lock().map_err(|_| "paste unavailable")?;
     // A newer paste request makes any keystroke still pending from an older one
     // stale: the clipboard no longer holds what that request wanted to paste.
     let generation = state.paste_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    // Tell the watcher this write is ours, before it can see it.
+    if let Ok(mut own) = state.own_write.lock() {
+        *own = Some(crate::OwnWrite {
+            text: (entry.kind == EntryKind::Text).then(|| entry.content.clone()),
+            at: Instant::now(),
+        });
+    }
     match entry.kind {
         EntryKind::Image => {
             let png = {
@@ -238,9 +248,23 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
         hide(app, true);
     }
 
+    drop(_writing);
     let copied = format!("copied #{}", entry.id);
     if !press {
         return Ok(copied);
+    }
+    // The keyboard layout may have changed since the popup last opened (or it
+    // never did, for a direct paste): look up the paste key on the main thread.
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let posted = app.run_on_main_thread(move || {
+            system::refresh_paste_key();
+            let _ = tx.send(());
+        });
+        if posted.is_ok() {
+            let _ = rx.recv_timeout(Duration::from_millis(500));
+        }
     }
     if !system::accessibility_trusted() {
         state.needs_accessibility.store(true, Ordering::Relaxed);

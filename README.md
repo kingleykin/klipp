@@ -64,7 +64,9 @@ otherwise next to the pointer.
 - The app each copy came from ("from Safari").
 - Never content that password managers mark as concealed or transient (macOS `org.nspasteboard`
   types, Linux `x-kde-passwordManagerHint`), and never copies from apps you exclude in
-  **Settings → Privacy**.
+  **Settings → Privacy**. Exclusions go by the app in front when the copy is detected (within
+  0.25 s), so switching apps in that moment can let a copy through; on Wayland the app cannot be
+  seen, so exclusions do not apply there. Password-manager markers do not have this limit.
 - Copying something already in the history moves it to the top. The newest 200 unpinned entries are
   kept (change it in Settings → History); pinned entries are never removed.
 
@@ -135,7 +137,7 @@ max_items = 200          # unpinned entries to keep (1–10000); pinned ones nev
 poll_interval_ms = 250   # 50–5000, applies after a restart
 
 [privacy]
-excluded_apps = ["com.apple.keychainaccess"]   # bundle ids (macOS) or process names (Linux)
+excluded_apps = ["com.apple.keychainaccess"]   # bundle ids (macOS) or window classes (Linux X11)
 
 [general]
 launch_at_login = false
