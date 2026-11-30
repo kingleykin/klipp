@@ -256,6 +256,9 @@ fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
+/// How long a statement waits for another connection's lock before failing.
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Store {
     /// Opens (or creates) the database at `path`. New directories and the database
     /// files are made private to the current user.
@@ -265,6 +268,9 @@ impl Store {
         }
         fsutil::make_private_file(path)?;
         let conn = Connection::open(path)?;
+        // Before anything that takes a lock: another process (the app, the CLI)
+        // may be writing, and without this the first statement fails at once.
+        conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         // SQLite gives -wal/-shm the main file's mode, but fix up old ones too.
         for suffix in ["-wal", "-shm"] {
@@ -282,7 +288,7 @@ impl Store {
     fn init(conn: Connection) -> Result<Store> {
         // The desktop app and the CLI may use the database at the same time. Write
         // transactions start IMMEDIATE so that this timeout actually applies.
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "secure_delete", "ON")?;
         // Image data lives in its own table and goes with its entry.
         conn.pragma_update(None, "foreign_keys", "ON")?;
@@ -290,11 +296,24 @@ impl Store {
         let mut store = Store { conn };
         store.migrate()?;
         // A connection without foreign keys on (an older Klipp, the sqlite3 shell)
-        // can delete entries and leave their image data behind.
-        store.conn.execute(
-            "DELETE FROM images WHERE entry_id NOT IN (SELECT id FROM entries)",
+        // can delete entries and leave their image data behind. Only write when
+        // there is something to remove, and in an IMMEDIATE transaction, so that
+        // opening never fails because another connection is writing.
+        let orphans: bool = store.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM images WHERE entry_id NOT IN (SELECT id FROM entries))",
             [],
+            |r| r.get(0),
         )?;
+        if orphans {
+            let tx = store
+                .conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
+            tx.execute(
+                "DELETE FROM images WHERE entry_id NOT IN (SELECT id FROM entries)",
+                [],
+            )?;
+            tx.commit()?;
+        }
         Ok(store)
     }
 
