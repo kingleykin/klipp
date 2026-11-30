@@ -98,6 +98,8 @@ pub struct SettingsView {
     version: &'static str,
     writable: bool,
     shortcuts: Vec<ShortcutView>,
+    /// Shortcuts are managed by the desktop (Wayland portal), not recorded here.
+    system_shortcuts: bool,
     max_items: usize,
     max_items_limit: usize,
     poll_interval_ms: u64,
@@ -157,6 +159,7 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settin
                 default_keys: display(binding_for(&defaults.hotkeys, a)),
             })
             .collect(),
+        system_shortcuts: state.uses_portal,
         max_items: config.history.max_items,
         max_items_limit: MAX_ITEMS_LIMIT,
         poll_interval_ms: config.history.poll_interval_ms,
@@ -190,6 +193,9 @@ pub fn set_shortcut(
     keys: Option<String>,
 ) -> Result<Option<String>, String> {
     let action = Action::from_config_name(&action).ok_or("unknown action")?;
+    if state.uses_portal {
+        return Err("On Wayland, change Klipp's shortcuts in your desktop's settings.".into());
+    }
     let platform = Platform::current();
     let hotkey = match keys.as_deref() {
         Some(k) => Some(Hotkey::parse(k).map_err(|e| match e {
@@ -236,6 +242,9 @@ pub fn set_shortcut(
 
 #[tauri::command]
 pub fn restore_default_shortcuts(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    if state.uses_portal {
+        return Err("On Wayland, change Klipp's shortcuts in your desktop's settings.".into());
+    }
     let previous = state
         .config
         .read()
@@ -256,6 +265,29 @@ pub fn restore_default_shortcuts(app: AppHandle, state: State<'_, AppState>) -> 
     }
     crate::tray::refresh(&app);
     Ok(())
+}
+
+/// Opens the desktop's own settings for Klipp's shortcuts (Wayland portal).
+#[tauri::command]
+pub fn configure_system_shortcuts(state: State<'_, AppState>) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let sender = state.portal.lock().map_err(|_| "unavailable")?.clone();
+        match sender {
+            Some(tx) => tx
+                .try_send(crate::portal::Command::Configure)
+                .map_err(|e| e.to_string()),
+            None => Err(
+                "Your desktop's shortcut service is not available. Add a shortcut that runs `klipp toggle` in your keyboard settings."
+                    .into(),
+            ),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = state;
+        Err("only used on Wayland".into())
+    }
 }
 
 /// While recording a shortcut, Klipp's own shortcuts are off.

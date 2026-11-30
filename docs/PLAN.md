@@ -16,7 +16,7 @@ Theo ngôn ngữ **Liquid Glass** của macOS 26:
 | | Phím mặc định | Hành vi |
 |---|---|---|
 | macOS | ⌘⇧V | Nhấn lần 1 mở popup, nhấn lần 2 đóng |
-| Linux | Super+V | Như trên |
+| Linux | Super+Shift+V | Như trên (Super+V để lại cho GNOME/KDE; Ctrl+Shift+V là phím dán của terminal) |
 
 Popup đóng khi nhấn lại phím tắt, nhấn Esc, click ra ngoài, hoặc sau khi chọn một mục để dán.
 Popup hiện gần vị trí con trỏ soạn thảo (macOS qua Accessibility API), nếu không lấy được thì hiện cạnh con trỏ chuột.
@@ -54,7 +54,8 @@ Cấu hình lưu trong `config.toml` (xem README).
   - Còn lại cho các bước sau: đọc cài đặt "Reduce Transparency" khi nó thay đổi lúc đang chạy; xem trước toàn bộ nội dung (phím Space); hoàn tác khi xóa; hiện app nguồn của mỗi mục.
 - [x] **3. Cài đặt:** cửa sổ Settings (Shortcuts, History, General, Privacy, About); ô ghi phím, kiểm tra trùng/phím hệ thống, đổi phím ngay và tự khôi phục khi lỗi, tạm tắt phím tắt khi đang ghi; số mục lưu (hỏi trước khi xoá bớt); khởi động cùng máy; danh sách app loại trừ. Popup: xem trước bằng Space, hoàn tác xoá trong 5 giây (⌘Z), hiện app nguồn.
 - [x] **4. Linux:** X11 dùng XFixes (không hỏi lặp), Wayland dùng data-control (wl-clipboard-rs), tự lùi về XWayland rồi arboard; bỏ qua `x-kde-passwordManagerHint`; tự dán bằng XTEST (X11) hoặc `wtype`/`ydotool` (Wayland); app đang ở trước qua `_NET_ACTIVE_WINDOW`. Đã test trong container (Xvfb + openbox, Sway headless).
-  - Còn lại: chạy thử trên GNOME, KDE, Hyprland thật; GlobalShortcuts portal và `XDG_ACTIVATION_TOKEN` để popup nhận focus trên Wayland; vị trí caret qua AT-SPI.
+  - Phím tắt trên Wayland qua GlobalShortcuts portal (GNOME 48+, KDE, Hyprland); `Klipp.AppImage toggle` thay cho lệnh `klipp`.
+  - Còn lại: chạy thử portal trên GNOME/KDE/Hyprland thật; `XDG_ACTIVATION_TOKEN` để popup nhận focus trên Wayland; vị trí caret qua AT-SPI.
 - [x] **5. Hoàn thiện và đóng gói:** lưu định dạng gốc (HTML/RTF) và ảnh (kèm ảnh thu nhỏ), ⇧↵ dán chữ thuần; tìm phím "v" theo bố cục bàn phím (Dvorak…); workflow Release tạo `.dmg` (Apple Silicon, Intel), `.deb` và AppImage (amd64, arm64) khi đẩy tag `v*`.
   - Còn lại: ký bằng Developer ID và notarize (cần tài khoản Apple Developer); lưu file được copy; RTF trên Linux.
 

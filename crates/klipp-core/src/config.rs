@@ -60,9 +60,12 @@ impl Default for Hotkeys {
                 clear_history: Binding::unbound(),
             }
         } else {
+            // Super+V belongs to the desktop on Linux (GNOME's notification list,
+            // KDE's Klipper), so the popup uses Super+Shift+V. Pasting the newest
+            // entry needs no shortcut there: it is what Ctrl+V already does.
             Hotkeys {
-                toggle_history: Binding::default_of("Super+V"),
-                paste_plain_last: Binding::default_of("Super+Shift+V"),
+                toggle_history: Binding::default_of("Super+Shift+V"),
+                paste_plain_last: Binding::unbound(),
                 pause_recording: Binding::unbound(),
                 clear_history: Binding::unbound(),
             }

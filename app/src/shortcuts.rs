@@ -120,10 +120,19 @@ pub fn register_all(app: &AppHandle, hotkeys: &Hotkeys) -> (Vec<Registered>, Vec
     (registered, problems)
 }
 
+/// Whether the desktop portal owns the shortcuts (Wayland), so the shortcut plugin
+/// must stay out of the way (its grabs only work in X11 windows there).
+pub fn uses_portal(app: &AppHandle) -> bool {
+    app.state::<AppState>().uses_portal
+}
+
 /// Replaces every registered shortcut with `hotkeys`. On any problem nothing of
 /// the new set stays registered and the problems are returned; the caller
 /// re-applies the previous set.
 pub fn apply(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), Vec<String>> {
+    if uses_portal(app) {
+        return Ok(());
+    }
     let _ = app.global_shortcut().unregister_all();
     let (registered, problems) = register_all(app, hotkeys);
     if !problems.is_empty() {
@@ -139,6 +148,9 @@ pub fn apply(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), Vec<String>> {
 /// Changes the shortcut of one action, leaving the others alone. If the new one
 /// cannot be registered, the action keeps its previous shortcut.
 pub fn rebind(app: &AppHandle, action: Action, hotkey: Option<&Hotkey>) -> Result<(), String> {
+    if uses_portal(app) {
+        return Err("on Wayland, change shortcuts in your desktop's settings".into());
+    }
     resume(app);
     let state = app.state::<AppState>();
     let gs = app.global_shortcut();
@@ -175,6 +187,9 @@ pub fn rebind(app: &AppHandle, action: Action, hotkey: Option<&Hotkey>) -> Resul
 /// Turns Klipp's shortcuts off while the user records a new one in Settings, so
 /// pressing the current ⌘⇧V records it instead of opening the popup.
 pub fn suspend(app: &AppHandle) {
+    if uses_portal(app) {
+        return;
+    }
     app.state::<AppState>()
         .shortcuts_suspended
         .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -201,6 +216,9 @@ pub fn resume(app: &AppHandle) {
 /// Replaces the registered shortcuts with every one of `hotkeys` that can be
 /// registered (like at start-up); problems are logged, not fatal.
 pub fn install(app: &AppHandle, hotkeys: &Hotkeys) {
+    if uses_portal(app) {
+        return;
+    }
     let _ = app.global_shortcut().unregister_all();
     let (registered, problems) = register_all(app, hotkeys);
     if !problems.is_empty() {
@@ -223,7 +241,13 @@ pub fn handle(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         .ok()
         .and_then(|list| list.iter().find(|r| &r.shortcut == shortcut).map(|r| r.action));
     let Some(action) = action else { return };
+    run(app, action);
+}
 
+/// Does what a shortcut stands for (from the shortcut plugin or, on Wayland, the
+/// desktop portal). Call it on the main thread.
+pub fn run(app: &AppHandle, action: Action) {
+    let state = app.state::<AppState>();
     match action {
         Action::ToggleHistory => popup::toggle(app),
         Action::PasteLast => {

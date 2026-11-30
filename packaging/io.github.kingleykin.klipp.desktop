@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Klipp
+Comment=Clipboard history
+Exec=klipp-app
+Icon=klipp-app
+Categories=Utility;
+# The visible launcher is Klipp.desktop; this one gives the app ID that the
+# desktop portal needs to let Klipp register global shortcuts on Wayland.
+NoDisplay=true

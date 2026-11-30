@@ -12,6 +12,8 @@ mod ipc_server;
 mod macos;
 mod placement;
 mod popup;
+#[cfg(target_os = "linux")]
+mod portal;
 mod settings;
 mod shortcuts;
 mod single_instance;
@@ -69,6 +71,23 @@ pub struct AppState {
     /// What Klipp itself last put on the clipboard, so the watcher does not record
     /// it again (which would, say, drop the formatting after a plain-text paste).
     own_write: Mutex<Option<OwnWrite>>,
+    /// Shortcuts go through the desktop portal (Wayland), not the shortcut plugin.
+    uses_portal: bool,
+    /// Requests to the running portal session, while there is one.
+    #[cfg(target_os = "linux")]
+    portal: Mutex<Option<tokio::sync::mpsc::Sender<portal::Command>>>,
+}
+
+/// Adds a problem to the status and opens the popup so the user sees it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn report_problem(app: &AppHandle, problem: String) {
+    log::error!("{problem}");
+    if let Ok(mut p) = app.state::<AppState>().problems.lock() {
+        p.push(problem);
+    }
+    let _ = app.emit(STATUS_CHANGED, ());
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || popup::show(&handle));
 }
 
 /// Content Klipp wrote to the clipboard and when.
@@ -538,8 +557,59 @@ fn load_config(problems: &mut Vec<String>) -> (Config, bool, bool) {
     }
 }
 
+/// Whether this is a Wayland session (on Linux).
+fn wayland_session() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        portal::is_wayland()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+/// `klipp-app toggle` (and open, close, settings, status) talks to the running app
+/// like the `klipp` command does, so an AppImage, which has no `klipp` on the
+/// PATH, can be bound to a desktop shortcut: `Klipp.AppImage toggle`.
+fn forward_command(arg: &str) -> Option<i32> {
+    use klipp_core::ipc::Request;
+    let request = match arg {
+        "toggle" => Request::Toggle,
+        "open" => Request::Show,
+        "close" => Request::Hide,
+        "settings" => Request::Settings,
+        "status" => Request::Status,
+        _ => return None,
+    };
+    let socket = paths::socket_file().ok()?;
+    match klipp_core::ipc::send(&socket, request) {
+        Ok(reply) => match reply.strip_prefix("error ") {
+            Some(e) => {
+                eprintln!("klipp: {e}");
+                Some(1)
+            }
+            None => {
+                let detail = reply.strip_prefix("ok").unwrap_or(&reply).trim();
+                if !detail.is_empty() {
+                    println!("{detail}");
+                }
+                Some(0)
+            }
+        },
+        // Not running yet: start normally (and for `toggle`/`open`, show the popup).
+        Err(_) => None,
+    }
+}
+
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+
+    let first_arg = std::env::args().nth(1);
+    if let Some(code) = first_arg.as_deref().and_then(forward_command) {
+        std::process::exit(code);
+    }
+    let open_at_start = matches!(first_arg.as_deref(), Some("toggle" | "open"));
 
     // One Klipp per data directory. The lock is held until the process exits.
     let _instance_lock = match single_instance::acquire() {
@@ -591,6 +661,9 @@ fn main() {
         paste_lock: Mutex::new(()),
         shortcuts_suspended: AtomicBool::new(false),
         own_write: Mutex::new(None),
+        uses_portal: cfg!(target_os = "linux") && wayland_session(),
+        #[cfg(target_os = "linux")]
+        portal: Mutex::new(None),
     };
 
     // State is managed before `setup`, because the window (and its first
@@ -618,10 +691,17 @@ fn main() {
             let state = app.state::<AppState>();
             let mut new_problems = Vec::new();
 
-            let (registered, shortcut_problems) = shortcuts::register_all(&handle, &config.hotkeys);
-            new_problems.extend(shortcut_problems);
-            if let Ok(mut list) = state.shortcuts.lock() {
-                *list = registered;
+            if state.uses_portal {
+                // Wayland: the desktop binds the shortcuts (and asks the user the
+                // first time); see portal.rs.
+                #[cfg(target_os = "linux")]
+                portal::start(&handle, &config.hotkeys);
+            } else {
+                let (registered, shortcut_problems) = shortcuts::register_all(&handle, &config.hotkeys);
+                new_problems.extend(shortcut_problems);
+                if let Ok(mut list) = state.shortcuts.lock() {
+                    *list = registered;
+                }
             }
 
             if let Err(e) = ipc_server::start(handle.clone()) {
@@ -657,7 +737,7 @@ fn main() {
 
             // Without the permission (macOS), or when something is wrong, open the
             // popup at launch so the user sees why, instead of a silent tray icon.
-            if has_problems || !system::accessibility_trusted() {
+            if has_problems || !system::accessibility_trusted() || open_at_start {
                 popup::show(&handle);
             }
             Ok(())
@@ -695,6 +775,7 @@ fn main() {
             settings::set_shortcut,
             settings::restore_default_shortcuts,
             settings::suspend_shortcuts,
+            settings::configure_system_shortcuts,
             settings::count_over_limit,
             settings::set_max_items,
             settings::set_poll_interval,

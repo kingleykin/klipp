@@ -71,7 +71,8 @@
           "libayatana-appindicator3-1"
         ],
         "files": {
-          "/usr/bin/klipp": "../dist/klipp"
+          "/usr/bin/klipp": "../dist/klipp",
+          "/usr/share/applications/io.github.kingleykin.klipp.desktop": "../packaging/io.github.kingleykin.klipp.desktop"
         }
       }
     }

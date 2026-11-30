@@ -16,19 +16,30 @@ Download the `.dmg` (macOS), `.deb` or `.AppImage` (Linux) from the
   lives in the menu bar (no Dock icon). The installer also contains the `klipp` command in
   `Klipp.app/Contents/MacOS/klipp`.
 - **Linux:** the `.deb` installs the app and `/usr/bin/klipp`. The menu-bar (tray) icon needs
-  `libayatana-appindicator3`.
+  `libayatana-appindicator3`. The AppImage has no separate `klipp` command; use
+  `Klipp.AppImage toggle` (also `open`, `close`, `settings`, `status`).
 
 ## Shortcuts
 
 | | macOS | Linux |
 |---|---|---|
-| Open or close the history popup | <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> | <kbd>Super</kbd>+<kbd>V</kbd> |
-| Paste the newest entry as plain text | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>V</kbd> | <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
+| Open or close the history popup | <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> | <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
+| Paste the newest entry as plain text | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>V</kbd> | not set (<kbd>Ctrl</kbd>+<kbd>V</kbd> already pastes it) |
 | Pause recording, clear history | not set | not set |
 
 Change them in **Settings → Shortcuts** (menu-bar icon → Settings…, or <kbd>⌘</kbd><kbd>,</kbd> in
 the popup): click a shortcut and press the new keys. A shortcut another app already uses, or one
 the system reserves, is refused and the previous one stays.
+
+On Linux, <kbd>Super</kbd>+<kbd>V</kbd> is left to the desktop (GNOME's notification list, KDE's
+Klipper), and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> is paste in terminals, so Klipp uses
+<kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>.
+
+**Wayland** (GNOME 48+, KDE Plasma, Hyprland): apps cannot grab keys themselves, so Klipp asks the
+desktop through the GlobalShortcuts portal. The first time, the desktop shows a dialog to confirm
+Klipp's shortcut; change it later in Settings → Shortcuts → *Change in System Settings…*. On a
+desktop without that portal (Sway, older GNOME), add a shortcut in your keyboard settings that runs
+`klipp toggle` (with the AppImage: `/path/to/Klipp.AppImage toggle`).
 
 In the popup:
 
@@ -54,8 +65,8 @@ otherwise next to the pointer.
   out which key types "v" in your keyboard layout, so Dvorak and similar layouts paste correctly.
 - **Linux X11:** works out of the box (XTEST).
 - **Linux Wayland:** install `wtype` (Sway, Hyprland and other wlroots compositors) or `ydotool`
-  (any compositor, with `ydotoold` running). Wayland does not let apps register global shortcuts,
-  so bind `klipp toggle` to <kbd>Super</kbd>+<kbd>V</kbd> in your desktop's keyboard settings.
+  (any compositor including GNOME and KDE, with `ydotoold` running). Without either, choosing an
+  entry copies it and you press <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
 ## What it records
 
@@ -127,8 +138,8 @@ Settings writes the config file for you; you can also edit it by hand:
 
 ```toml
 [hotkeys]
-toggle_history = "Cmd+Shift+V"      # "Super+V" on Linux
-paste_plain_last = "Cmd+Alt+Shift+V"
+toggle_history = "Cmd+Shift+V"      # "Super+Shift+V" on Linux
+paste_plain_last = "Cmd+Alt+Shift+V"  # "" on Linux
 pause_recording = ""                 # empty = no shortcut
 clear_history = ""
 

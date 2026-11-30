@@ -176,7 +176,44 @@ document.addEventListener(
 
 window.addEventListener("blur", () => stopRecording(true));
 
+function renderSystemShortcuts() {
+  // Wayland: the desktop owns global shortcuts; Klipp can only ask it to show them.
+  const rows = settings.shortcuts
+    .filter((s) => s.keys)
+    .map((s) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const label = document.createElement("span");
+      label.className = "row-label";
+      label.textContent = s.label;
+      const keys = document.createElement("span");
+      keys.className = "helper";
+      keys.textContent = s.keys;
+      row.append(label, keys);
+      return row;
+    });
+  const note = document.createElement("p");
+  note.className = "helper";
+  note.style.padding = "12px";
+  note.textContent =
+    "On Wayland your desktop manages global shortcuts. It asked you to confirm Klipp's the first time; change them there.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "secondary";
+  button.style.margin = "0 12px 12px";
+  button.textContent = "Change in System Settings…";
+  button.addEventListener("click", () =>
+    invoke("configure_system_shortcuts").catch((err) => say("shortcuts-status", String(err), true)),
+  );
+  $("shortcut-rows").replaceChildren(...rows, note, button);
+  $("restore-defaults").hidden = true;
+}
+
 function renderShortcuts() {
+  if (settings.systemShortcuts) {
+    renderSystemShortcuts();
+    return;
+  }
   const rows = settings.shortcuts.map((s) => {
     const row = document.createElement("div");
     row.className = "shortcut";
