@@ -1,8 +1,8 @@
 //! OS-specific clipboard access.
 //!
 //! - macOS: polls `NSPasteboard.changeCount` (macOS has no change notification).
-//! - Linux: polls through `arboard`, which speaks X11 and Wayland's data-control
-//!   protocol. Native X11 (XFixes) and Wayland watchers come in a later milestone.
+//! - Linux: change notifications from Wayland's data-control protocol or X11's
+//!   XFixes extension, falling back to polling through `arboard`. See `linux.rs`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,6 +81,12 @@ pub trait ClipboardSource: Send {
     /// Returns what was copied since the previous call, or `None` if nothing changed.
     /// The first call reports the current clipboard content.
     fn poll(&mut self) -> Result<Option<Captured>>;
+
+    /// A short name for how this source watches the clipboard, for logs and
+    /// `klipp status`-style diagnostics (for example "X11 (XFixes)").
+    fn backend_name(&self) -> &'static str {
+        "unknown"
+    }
 }
 
 /// The clipboard source for the current OS.
@@ -91,7 +97,9 @@ pub fn system_clipboard() -> Result<Box<dyn ClipboardSource>> {
     }
     #[cfg(target_os = "linux")]
     {
-        Ok(Box::new(linux::ArboardSource::new()?))
+        let source = linux::system_clipboard()?;
+        log::info!("watching the clipboard through {}", source.backend_name());
+        Ok(source)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {

@@ -13,6 +13,9 @@ thiserror = "2.0.21"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
+# Already in the tree through arboard; used directly for the native watchers.
+wl-clipboard-rs = "0.9.5"
+x11rb = { version = "0.13.2", features = ["xfixes", "xtest"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"

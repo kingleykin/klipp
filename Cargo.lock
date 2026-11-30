@@ -2126,6 +2126,8 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "thiserror 2.0.21",
+ "wl-clipboard-rs",
+ "x11rb",
 ]
 
 [[package]]
