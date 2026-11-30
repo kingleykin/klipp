@@ -1,0 +1,93 @@
+name: Release
+
+# Builds installers when a version tag is pushed (git tag v0.2.0 && git push --tags)
+# and attaches them to a GitHub Release. Run it by hand to get the files as
+# workflow artifacts without making a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: macOS (Intel)
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+          - name: Linux (x86_64)
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+          - name: Linux (arm64)
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            bundles: deb,appimage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux system libraries (Tauri)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # The installers also ship the `klipp` command (see bundle.*.files in tauri.conf.json).
+      - name: Build the klipp command
+        shell: bash
+        run: |
+          cargo build --release --locked -p klipp-cli --target ${{ matrix.target }}
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/klipp dist/klipp
+
+      - name: Build the installers
+        working-directory: app
+        run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - name: Collect files
+        shell: bash
+        run: |
+          mkdir -p out
+          bundle=target/${{ matrix.target }}/release/bundle
+          for f in "$bundle"/dmg/*.dmg "$bundle"/deb/*.deb "$bundle"/appimage/*.AppImage; do
+            [ -e "$f" ] && cp "$f" out/
+          done
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: klipp-${{ matrix.target }}
+          path: out/*
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          draft: true

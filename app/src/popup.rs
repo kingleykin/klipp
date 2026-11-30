@@ -24,6 +24,9 @@ pub const MAX_HEIGHT: f64 = 560.0;
 /// How long the target app may take to come to the front before we give up on
 /// pressing ⌘V (switching Spaces takes up to about 0.7 s).
 const FOCUS_TIMEOUT: Duration = Duration::from_millis(1200);
+/// Where focus cannot be tracked (Wayland): time for the compositor to return
+/// focus to the previous window after the popup hides.
+const UNTRACKED_FOCUS_DELAY: Duration = Duration::from_millis(250);
 /// Pause between the target becoming frontmost and the keystroke, so its key
 /// window is ready to receive it.
 const SETTLE_DELAY: Duration = Duration::from_millis(40);
@@ -236,15 +239,34 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
     }
 
     let copied = format!("copied #{}", entry.id);
-    if !press || cfg!(not(target_os = "macos")) {
+    if !press {
         return Ok(copied);
     }
     if !system::accessibility_trusted() {
         state.needs_accessibility.store(true, Ordering::Relaxed);
         let _ = app.emit(crate::STATUS_CHANGED, ());
-        return Ok(format!(
-            "{copied}; press ⌘V to paste (Klipp lacks the Accessibility permission)"
-        ));
+        let why = if cfg!(target_os = "macos") {
+            "press ⌘V to paste (Klipp lacks the Accessibility permission)"
+        } else {
+            "press Ctrl+V to paste (install wtype or ydotool to paste automatically on Wayland)"
+        };
+        return Ok(format!("{copied}; {why}"));
+    }
+
+    // Wayland keeps focus private: we cannot wait for the target to be in front,
+    // only give the compositor a moment to return focus after the popup hides.
+    if !system::focus_trackable() {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(UNTRACKED_FOCUS_DELAY);
+            if app.state::<AppState>().paste_generation.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            if let Err(e) = system::send_paste(AppRef { pid: 0 }) {
+                log::warn!("entry copied, but not pasted: {e}");
+            }
+        });
+        return Ok(format!("pasting #{}", entry.id));
     }
     let Some(target) = target else {
         return Ok(format!("{copied}; no app to paste into"));

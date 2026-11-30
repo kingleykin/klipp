@@ -52,9 +52,11 @@ Cấu hình lưu trong `config.toml` (xem README).
 - [x] **1. Core:** workspace, SQLite, theo dõi clipboard trên macOS, cấu hình TOML, phân tích và kiểm tra phím tắt, CLI, cửa sổ lịch sử.
 - [x] **2. Popup trên macOS:** ⌘⇧V bật/tắt popup cạnh caret (hoặc con trỏ chuột), Enter/click/⌘1–9 để dán (CGEvent, cần quyền Accessibility), ⌘↵ chỉ copy, Esc đóng; tray icon trên thanh menu, không icon Dock; màn hình hướng dẫn cấp quyền và chế độ chỉ copy; popup co theo nội dung; chỉ chạy một bản; lệnh `klipp toggle|open|close|paste|status` qua Unix socket.
   - Còn lại cho các bước sau: đọc cài đặt "Reduce Transparency" khi nó thay đổi lúc đang chạy; xem trước toàn bộ nội dung (phím Space); hoàn tác khi xóa; hiện app nguồn của mỗi mục.
-- [ ] **3. Trang cài đặt phím tắt:** ô ghi phím, kiểm tra trùng, đổi phím khi đang chạy, khôi phục khi lỗi, phát hiện trùng lúc chạy lần đầu.
-- [ ] **4. Linux:** X11 (XFixes, XTest), Wayland (data-control, GlobalShortcuts portal, `klipp toggle`, `wtype`/`ydotool`). Thử trên GNOME, KDE, Sway, Hyprland.
-- [ ] **5. Hoàn thiện và đóng gói:** ảnh, file, giữ định dạng gốc và "Paste as Plain Text", bỏ qua dữ liệu mật khẩu trên Linux (`x-kde-passwordManagerHint`), danh sách app loại trừ, autostart, `.dmg` / `.deb` / AppImage có chữ ký. Tìm phím "v" theo bố cục bàn phím hiện tại (Dvorak…) khi nhấn ⌘V. Trên Wayland: chuyển `XDG_ACTIVATION_TOKEN` từ `klipp toggle` để popup nhận focus.
+- [x] **3. Cài đặt:** cửa sổ Settings (Shortcuts, History, General, Privacy, About); ô ghi phím, kiểm tra trùng/phím hệ thống, đổi phím ngay và tự khôi phục khi lỗi, tạm tắt phím tắt khi đang ghi; số mục lưu (hỏi trước khi xoá bớt); khởi động cùng máy; danh sách app loại trừ. Popup: xem trước bằng Space, hoàn tác xoá trong 5 giây (⌘Z), hiện app nguồn.
+- [x] **4. Linux:** X11 dùng XFixes (không hỏi lặp), Wayland dùng data-control (wl-clipboard-rs), tự lùi về XWayland rồi arboard; bỏ qua `x-kde-passwordManagerHint`; tự dán bằng XTEST (X11) hoặc `wtype`/`ydotool` (Wayland); app đang ở trước qua `_NET_ACTIVE_WINDOW`. Đã test trong container (Xvfb + openbox, Sway headless).
+  - Còn lại: chạy thử trên GNOME, KDE, Hyprland thật; GlobalShortcuts portal và `XDG_ACTIVATION_TOKEN` để popup nhận focus trên Wayland; vị trí caret qua AT-SPI.
+- [x] **5. Hoàn thiện và đóng gói:** lưu định dạng gốc (HTML/RTF) và ảnh (kèm ảnh thu nhỏ), ⇧↵ dán chữ thuần; tìm phím "v" theo bố cục bàn phím (Dvorak…); workflow Release tạo `.dmg` (Apple Silicon, Intel), `.deb` và AppImage (amd64, arm64) khi đẩy tag `v*`.
+  - Còn lại: ký bằng Developer ID và notarize (cần tài khoản Apple Developer); lưu file được copy; RTF trên Linux.
 
 ## Rủi ro
 

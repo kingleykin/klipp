@@ -818,6 +818,8 @@ function renderStatus() {
   }
   if (st.platform === "macos" && !st.canPaste && !st.needsAccessibility) {
     notes.push(bannerItem("Automatic paste is off", `↵ copies · paste with ${MOD}V`, { label: "Enable…", run: openSettings }));
+  } else if (st.platform === "linux" && !st.canPaste) {
+    notes.push(bannerItem("Automatic paste is off", "↵ copies · paste with Ctrl+V. On Wayland, install wtype or ydotool."));
   }
   const items = warnings.length ? warnings : notes;
   banner.classList.toggle("warning", warnings.length > 0);

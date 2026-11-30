@@ -1,11 +1,22 @@
 # Klipp
 
 Clipboard history for macOS and Linux, in the spirit of Windows' <kbd>Win</kbd>+<kbd>V</kbd>.
-Written in Rust, with a [Tauri](https://tauri.app) window.
+Written in Rust, with a [Tauri](https://tauri.app) window in Apple's Liquid Glass style.
 
-> **Status: early development (milestone 2 of 5).** On macOS, Klipp lives in the menu bar,
-> records clipboard history and opens a history popup with a global shortcut; choosing an
-> entry pastes it. The shortcut settings screen is next. See [docs/PLAN.md](docs/PLAN.md).
+> **Status: preview (0.2).** Everything in the plan is implemented. macOS is tested on a real
+> machine; Linux is tested in containers (X11 under Xvfb, Wayland under headless Sway) but not yet
+> on real GNOME, KDE or Hyprland desktops. See [docs/PLAN.md](docs/PLAN.md).
+
+## Install
+
+Download the `.dmg` (macOS), `.deb` or `.AppImage` (Linux) from the
+[Releases page](https://github.com/kingleykin/klipp/releases).
+
+- **macOS:** the app is not yet notarized, so the first time, right-click Klipp.app → Open. Klipp
+  lives in the menu bar (no Dock icon). The installer also contains the `klipp` command in
+  `Klipp.app/Contents/MacOS/klipp`.
+- **Linux:** the `.deb` installs the app and `/usr/bin/klipp`. The menu-bar (tray) icon needs
+  `libayatana-appindicator3`.
 
 ## Shortcuts
 
@@ -13,54 +24,78 @@ Written in Rust, with a [Tauri](https://tauri.app) window.
 |---|---|---|
 | Open or close the history popup | <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> | <kbd>Super</kbd>+<kbd>V</kbd> |
 | Paste the newest entry as plain text | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>V</kbd> | <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
+| Pause recording, clear history | not set | not set |
 
-In the popup: type to search; <kbd>↵</kbd> or a click pastes; <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd>
-(<kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd> on Linux) pastes that entry; <kbd>⌘</kbd><kbd>↵</kbd> only
-copies; <kbd>↑</kbd><kbd>↓</kbd> move; <kbd>P</kbd> pins; <kbd>⌘</kbd><kbd>⌫</kbd> removes;
-<kbd>esc</kbd> closes. The popup opens next to the text caret when the app you are typing in
-reports it, otherwise next to the pointer.
+Change them in **Settings → Shortcuts** (menu-bar icon → Settings…, or <kbd>⌘</kbd><kbd>,</kbd> in
+the popup): click a shortcut and press the new keys. A shortcut another app already uses, or one
+the system reserves, is refused and the previous one stays.
 
-Shortcuts are set in `config.toml` for now; a settings screen comes in milestone 3.
+In the popup:
 
-### macOS permission
+| Key | Action |
+|---|---|
+| type | search (case-insensitive, including Vietnamese; also matches the source app) |
+| <kbd>↵</kbd> or click | paste, with the original formatting |
+| <kbd>⇧</kbd><kbd>↵</kbd> | paste as plain text |
+| <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd> | paste entry 1–9 (<kbd>Ctrl</kbd> on Linux) |
+| <kbd>⌘</kbd><kbd>↵</kbd> | copy only |
+| <kbd>Space</kbd> | preview the whole entry (text or image) |
+| <kbd>P</kbd> / <kbd>⌘</kbd><kbd>⌫</kbd> | pin / delete (<kbd>⌘</kbd><kbd>Z</kbd> undoes for 5 seconds) |
+| <kbd>esc</kbd> | close |
 
-To press <kbd>⌘</kbd><kbd>V</kbd> for you and to find the text caret, Klipp needs
-**System Settings → Privacy & Security → Accessibility**. Without it, choosing an entry copies it
-and you press <kbd>⌘</kbd><kbd>V</kbd> yourself; the popup explains this and has a button that
-opens the right settings page.
+The popup opens next to the text caret when the app you are typing in reports it (macOS),
+otherwise next to the pointer.
 
-## What works today
+### Pasting for you
 
-- Menu-bar app (no Dock icon) with Show History, Pause Recording and Quit.
-- Global shortcuts from `config.toml`; problems (a shortcut taken by another app, a duplicate)
-  are shown in the popup instead of failing silently.
-- History popup in Apple's Liquid Glass style, with paste on select (macOS).
-- Records copied text in the background on macOS.
-- Linux support is **experimental and untested**: it polls through `arboard` (X11, or Wayland
-  compositors with the data-control protocol such as KDE and wlroots). GNOME on Wayland may not work.
-- Never records content that password managers mark as concealed or transient (macOS only for now;
-  on Linux, text copied from a password manager **is** recorded until milestone 4).
-- De-duplicates: copying something already in the history moves it to the top.
-- Keeps the newest 200 unpinned entries by default; pinned entries are never pruned.
-- Search is case-insensitive, including Vietnamese and other non-ASCII text.
-- `klipp` command-line tool:
-  - history: `list`, `show`, `pin`, `unpin`, `delete`, `clear`, `config`, and `daemon` to record
-    without the app;
-  - the running app: `toggle`, `open`, `close`, `paste [id]`, `status`. `paste` only copies unless
-    you add `--press`, which presses ⌘V in the frontmost app (from a terminal, that is the terminal).
-    On Wayland, where apps cannot register global shortcuts, bind `klipp toggle` to a key in your
-    desktop's settings.
+- **macOS:** Klipp needs **System Settings → Privacy & Security → Accessibility** to press
+  <kbd>⌘</kbd><kbd>V</kbd> and to find the caret. Without it, choosing an entry copies it and you press
+  <kbd>⌘</kbd><kbd>V</kbd>; the popup explains this and opens the right settings page. Klipp works
+  out which key types "v" in your keyboard layout, so Dvorak and similar layouts paste correctly.
+- **Linux X11:** works out of the box (XTEST).
+- **Linux Wayland:** install `wtype` (Sway, Hyprland and other wlroots compositors) or `ydotool`
+  (any compositor, with `ydotoold` running). Wayland does not let apps register global shortcuts,
+  so bind `klipp toggle` to <kbd>Super</kbd>+<kbd>V</kbd> in your desktop's keyboard settings.
+
+## What it records
+
+- Text, text with its formatting (HTML/RTF on macOS, HTML on Linux), and images (PNG/TIFF on macOS).
+  Copied files are not recorded yet.
+- The app each copy came from ("from Safari").
+- Never content that password managers mark as concealed or transient (macOS `org.nspasteboard`
+  types, Linux `x-kde-passwordManagerHint`), and never copies from apps you exclude in
+  **Settings → Privacy**.
+- Copying something already in the history moves it to the top. The newest 200 unpinned entries are
+  kept (change it in Settings → History); pinned entries are never removed.
+
+On Linux, Klipp watches the clipboard with XFixes on X11 and the data-control protocol on Wayland
+(KDE, wlroots compositors); on GNOME Wayland it falls back to XWayland and then to polling.
 
 ## Privacy
 
 Clipboard history can contain secrets, so:
 
-- the database and its directory are created readable by your user only (0600 / 0700);
+- the database and its directory are readable by your user only (0600 / 0700);
 - deleted entries are overwritten on disk (`secure_delete`) and flushed out of the write-ahead log;
-- if the config file has a problem, recording pauses instead of falling back to defaults, so a typo
-  can never make Klipp prune entries you meant to keep.
+  Undo keeps a deleted entry in memory only, for 5 seconds;
+- if the config file has a problem, recording pauses and Settings refuses to overwrite it, so a typo
+  can never make Klipp prune entries you meant to keep;
+- logs never contain clipboard content.
 
-## Build and run
+## Command line
+
+```
+klipp list | show ID | pin ID | unpin ID | delete ID | clear     the history
+klipp toggle | open | close | settings | status                   the running app
+klipp paste [ID] [--press]                                         copy an entry; --press also pastes it
+klipp config path | show | init                                    the config file
+klipp daemon                                                       record without the app
+```
+
+`paste` only copies unless you add `--press`, which pastes into the frontmost app (from a terminal,
+that is the terminal).
+
+## Build from source
 
 You need Rust 1.89 or newer. On Linux, also install the
 [Tauri system dependencies](https://v2.tauri.app/start/prerequisites/#linux).
@@ -71,10 +106,13 @@ cargo run -p klipp-app          # the desktop app
 cargo run -p klipp-cli -- list  # the CLI (binary name: klipp)
 ```
 
-On macOS, `scripts/bundle_macos.sh` builds `target/release/Klipp.app` (ad-hoc signed, so macOS
-asks for the Accessibility permission again after every rebuild).
-
-Set `KLIPP_HOME=/some/dir` to keep the config and database in one directory while developing.
+- `scripts/bundle_macos.sh` builds `target/release/Klipp.app` quickly for trying things on macOS.
+- Installers: `cargo install tauri-cli --version "^2"`, copy a release build of `klipp` to
+  `dist/klipp`, then `cd app && cargo tauri build`. Pushing a `v*` tag does all of this on GitHub
+  Actions and attaches the `.dmg`, `.deb` and `.AppImage` files to a draft release.
+- The app is signed ad hoc, so macOS asks for the Accessibility permission again after every
+  rebuild. Signing with a Developer ID and notarizing needs an Apple Developer account.
+- Set `KLIPP_HOME=/some/dir` to keep the config and database in one directory while developing.
 
 ## Files
 
@@ -83,7 +121,7 @@ Set `KLIPP_HOME=/some/dir` to keep the config and database in one directory whil
 | Config | `~/Library/Application Support/klipp/config.toml` | `~/.config/klipp/config.toml` |
 | History | `~/Library/Application Support/klipp/history.sqlite3` | `~/.local/share/klipp/history.sqlite3` |
 
-Run `klipp config init` to write the default config, and `klipp config show` to check it.
+Settings writes the config file for you; you can also edit it by hand:
 
 ```toml
 [hotkeys]
@@ -94,7 +132,13 @@ clear_history = ""
 
 [history]
 max_items = 200          # unpinned entries to keep (1–10000); pinned ones never count
-poll_interval_ms = 250   # 50–5000
+poll_interval_ms = 250   # 50–5000, applies after a restart
+
+[privacy]
+excluded_apps = ["com.apple.keychainaccess"]   # bundle ids (macOS) or process names (Linux)
+
+[general]
+launch_at_login = false
 ```
 
 Unknown keys are errors, so typos are caught instead of silently ignored. Shortcuts need at least
@@ -103,10 +147,11 @@ one modifier; letters, digits and Space need Ctrl or Cmd/Super so they cannot bl
 ## Project layout
 
 ```
-crates/klipp-core      config, hotkey parsing, SQLite history store (no OS code)
-crates/klipp-platform  clipboard access per OS
+crates/klipp-core      config, hotkeys, SQLite history store, image handling (no OS code)
+crates/klipp-platform  clipboard access, pasting, focus and caret per OS
 crates/klipp-cli       the `klipp` command
-app/                   Tauri desktop app (Rust + plain HTML/JS UI in app/ui)
+app/                   Tauri desktop app (Rust + plain HTML/CSS/JS in app/ui)
+scripts/               icon generator, quick macOS bundle
 ```
 
 ## Tiếng Việt

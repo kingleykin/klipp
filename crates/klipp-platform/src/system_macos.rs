@@ -265,6 +265,11 @@ pub fn pointer_location() -> Option<(f64, f64)> {
     Some((p.x, p.y))
 }
 
+/// Whether [`frontmost_app`] can see which app has focus: always on macOS.
+pub fn focus_trackable() -> bool {
+    true
+}
+
 pub fn reduce_transparency() -> bool {
     autoreleasepool(|_| NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency())
 }

@@ -53,17 +53,60 @@ const YDOTOOL_ARGS: &[&str] = &["key", "29:1", "47:1", "47:0", "29:0"];
 const NO_WAYLAND_TOOL: &str = "pasting for you on Wayland needs `wtype` (Sway, Hyprland and other wlroots \
      compositors) or `ydotool` (any compositor, with the ydotoold service running); install one, or press Ctrl+V";
 
-pub fn write_text(text: &str) -> Result<()> {
+/// Runs `f` with the long-lived clipboard owner, creating it on first use.
+fn with_owner<T>(
+    f: impl FnOnce(&mut arboard::Clipboard) -> std::result::Result<T, arboard::Error>,
+) -> Result<T> {
     let mut owner = OWNER
         .lock()
         .map_err(|_| Error::Backend("clipboard lock poisoned".into()))?;
     if owner.is_none() {
         *owner = Some(arboard::Clipboard::new().map_err(|e| Error::Unavailable(e.to_string()))?);
     }
-    let clipboard = owner.as_mut().expect("set just above");
-    clipboard
-        .set_text(text)
-        .map_err(|e| Error::Backend(e.to_string()))
+    f(owner.as_mut().expect("set just above")).map_err(|e| Error::Backend(e.to_string()))
+}
+
+pub fn write_text(text: &str) -> Result<()> {
+    with_owner(|c| c.set_text(text))
+}
+
+/// Puts `text` on the clipboard, also as HTML when given. (RTF has no common
+/// clipboard type on Linux, so it is left out.)
+pub fn write_clip(text: &str, html: Option<&str>, _rtf: Option<&[u8]>) -> Result<()> {
+    match html {
+        Some(html) => with_owner(|c| c.set_html(html, Some(text))),
+        None => write_text(text),
+    }
+}
+
+/// Puts a PNG image on the clipboard.
+pub fn write_image(png: &[u8]) -> Result<()> {
+    let (width, height, rgba) =
+        klipp_core::imaging::png_to_rgba(png).map_err(|e| Error::Backend(e.to_string()))?;
+    with_owner(|c| {
+        c.set_image(arboard::ImageData {
+            width: width as usize,
+            height: height as usize,
+            bytes: rgba.into(),
+        })
+    })
+}
+
+/// The app owning the active window, named after its process (X11 only), e.g.
+/// "firefox". The process name doubles as the id for excluding apps.
+pub fn frontmost_app_info() -> Option<crate::AppInfo> {
+    let pid = frontmost_app()?.pid;
+    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    let name = comm.trim().to_string();
+    (!name.is_empty()).then(|| crate::AppInfo {
+        name: name.clone(),
+        id: Some(name),
+    })
+}
+
+/// Not listed on Linux; Settings lets you type the process name instead.
+pub fn running_apps() -> Vec<crate::AppInfo> {
+    Vec::new()
 }
 
 /// Whether [`send_paste`] can work: always on X11 (XTEST needs no permission), and
@@ -132,6 +175,11 @@ pub fn pointer_location() -> Option<(f64, f64)> {
         f64::from(pointer.root_x) / scale,
         f64::from(pointer.root_y) / scale,
     ))
+}
+
+/// Whether [`frontmost_app`] can see which app has focus (X11 yes, Wayland no).
+pub fn focus_trackable() -> bool {
+    Session::current() == Session::X11
 }
 
 pub fn reduce_transparency() -> bool {
