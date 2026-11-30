@@ -279,21 +279,26 @@ pub fn restore_default_shortcuts(app: AppHandle, state: State<'_, AppState>) -> 
     Ok(())
 }
 
-/// Opens the desktop's own settings for Klipp's shortcuts (Wayland portal).
+/// Opens the desktop's own settings for Klipp's shortcuts (Wayland portal), or
+/// asks the desktop again if they were never confirmed.
 #[tauri::command]
-pub fn configure_system_shortcuts(state: State<'_, AppState>) -> Result<(), String> {
+pub async fn configure_system_shortcuts(state: State<'_, AppState>) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let sender = state.portal.lock().map_err(|_| "unavailable")?.clone();
-        match sender {
-            Some(tx) => tx
-                .try_send(crate::portal::Command::Configure)
-                .map_err(|e| e.to_string()),
-            None => Err(format!(
+        let Some(tx) = sender else {
+            return Err(format!(
                 "Your desktop's shortcut service is not available. In your keyboard settings, add a shortcut that runs: {}",
                 crate::portal::toggle_command()
-            )),
-        }
+            ));
+        };
+        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+        tx.send(crate::portal::Command::Configure(reply_tx))
+            .await
+            .map_err(|_| "the shortcut service stopped".to_string())?;
+        reply_rx
+            .await
+            .map_err(|_| "the shortcut service stopped".to_string())?
     }
     #[cfg(not(target_os = "linux"))]
     {

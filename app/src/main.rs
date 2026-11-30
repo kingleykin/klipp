@@ -659,6 +659,15 @@ fn main() {
     if let Some(code) = first_arg.as_deref().and_then(forward_command) {
         std::process::exit(code);
     }
+    // What to ask a running instance for, if one holds the lock (it may still be
+    // starting, so `forward_command` could not reach it yet).
+    let handover = match first_arg.as_deref() {
+        Some("toggle") => klipp_core::ipc::Request::Toggle,
+        Some("settings") => klipp_core::ipc::Request::Settings,
+        Some("close") => klipp_core::ipc::Request::Hide,
+        Some("status") => klipp_core::ipc::Request::Status,
+        _ => klipp_core::ipc::Request::Show,
+    };
     let open_at_start = matches!(first_arg.as_deref(), Some("toggle" | "open"));
     let settings_at_start = first_arg.as_deref() == Some("settings");
 
@@ -666,7 +675,7 @@ fn main() {
     let _instance_lock = match single_instance::acquire() {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
-            if ipc_server::hand_over_to_running_instance() {
+            if ipc_server::hand_over_to_running_instance(handover) {
                 log::info!("Klipp is already running; asked it to show the history");
             } else {
                 log::error!("Klipp is already running but did not answer");

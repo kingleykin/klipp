@@ -179,9 +179,7 @@ window.addEventListener("blur", () => stopRecording(true));
 function renderSystemShortcuts() {
   // Wayland: the desktop owns global shortcuts; Klipp can only ask it to show them.
   const bound = new Map(settings.boundShortcuts);
-  const rows = settings.shortcuts
-    .filter((s) => s.keys)
-    .map((s) => {
+  const rows = settings.shortcuts.map((s) => {
       const row = document.createElement("div");
       row.className = "row";
       const label = document.createElement("span");
@@ -189,7 +187,7 @@ function renderSystemShortcuts() {
       label.textContent = s.label;
       const keys = document.createElement("span");
       keys.className = "helper";
-      keys.textContent = bound.get(s.action) ?? "Not set up yet";
+      keys.textContent = bound.get(s.action) ?? (s.keys ? "Not set up yet" : "Not set");
       row.append(label, keys);
       return row;
     });
@@ -203,9 +201,15 @@ function renderSystemShortcuts() {
   button.className = "secondary";
   button.style.margin = "0 12px 12px";
   button.textContent = bound.size ? "Change in System Settings…" : "Set Up in System Settings…";
-  button.addEventListener("click", () =>
-    invoke("configure_system_shortcuts").catch((err) => say("shortcuts-status", String(err), true)),
-  );
+  button.addEventListener("click", async () => {
+    say("shortcuts-status", "Opening…");
+    try {
+      await invoke("configure_system_shortcuts");
+      say("shortcuts-status", "");
+    } catch (err) {
+      say("shortcuts-status", String(err), true);
+    }
+  });
   $("shortcut-rows").replaceChildren(...rows, note, button);
   $("restore-defaults").hidden = true;
 }
@@ -516,6 +520,12 @@ async function load() {
   $("tab-manual").textContent = linux ? "App ID" : "Bundle ID";
   $("app-id-label").textContent = linux ? "App ID" : "Bundle ID";
 }
+
+// The desktop may change shortcuts while Settings is open (Wayland): follow it.
+window.__TAURI__.event.listen("status-changed", () => load().catch(() => {}));
+window.addEventListener("focus", () => {
+  if (!recording) load().catch(() => {});
+});
 
 let initialPane = "shortcuts";
 try {

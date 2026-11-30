@@ -22,13 +22,13 @@ const MAX_CLIENTS: usize = 8;
 
 /// Asks the running instance (which holds the instance lock) to show its popup.
 /// Retries for a few seconds, since it may still be starting up.
-pub fn hand_over_to_running_instance() -> bool {
+pub fn hand_over_to_running_instance(request: Request) -> bool {
     let Ok(socket) = paths::socket_file() else {
         return false;
     };
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
-        if klipp_core::ipc::send(&socket, Request::Show).is_ok() {
+        if klipp_core::ipc::send(&socket, request).is_ok() {
             return true;
         }
         if Instant::now() >= deadline {
