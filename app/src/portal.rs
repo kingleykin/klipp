@@ -343,6 +343,20 @@ fn read_changed(message: &ashpd::zbus::Message) -> Option<HashMap<String, Option
     )
 }
 
+/// A shortcut press: its id and the desktop's permission to take focus (the
+/// activation token), for the popup.
+type ActivatedSignal = (OwnedObjectPath, String, u64, HashMap<String, OwnedVariant>);
+
+fn read_activated(message: &ashpd::zbus::Message) -> Option<(String, Option<String>)> {
+    let (_session, id, _timestamp, options): ActivatedSignal = message.body().deserialize().ok()?;
+    let token = options
+        .get("activation_token")
+        .and_then(|v| <&str>::try_from(v).ok())
+        .filter(|t| !t.is_empty())
+        .map(str::to_string);
+    Some((id, token))
+}
+
 async fn run(
     app: &AppHandle,
     wanted: Vec<(Action, Option<Hotkey>)>,
@@ -352,18 +366,24 @@ async fn run(
     if let Err(e) = ensure_desktop_file(&app_id) {
         log::warn!("could not write Klipp's .desktop file for the portal: {e}");
     }
+    // One connection for everything: the portal knows the app by the connection
+    // that registered it, and sends a session's signals only to the connection
+    // that created it.
+    let connection = ashpd::zbus::Connection::session()
+        .await
+        .map_err(|e| e.to_string())?;
     if let Ok(id) = ashpd::AppID::try_from(app_id.as_str())
-        && let Err(e) = ashpd::register_host_app(id).await
+        && let Err(e) = ashpd::register_host_app_with_connection(connection.clone(), id).await
     {
         log::warn!("portal app registration failed: {e}; the desktop may refuse Klipp's shortcuts");
     }
 
-    let portal = GlobalShortcuts::new().await.map_err(|e| e.to_string())?;
-    // Subscribe before binding, so no press between the two is lost.
-    let mut activated = portal.receive_activated().await.map_err(|e| e.to_string())?;
-    let connection = ashpd::zbus::Connection::session()
+    let portal = GlobalShortcuts::with_connection(connection.clone())
         .await
         .map_err(|e| e.to_string())?;
+    // Signals are read straight off the bus, so one ashpd cannot decode is
+    // logged instead of silently dropped. Subscribe before binding, so no press
+    // between the two is lost.
     let raw = ashpd::zbus::Proxy::new(
         &connection,
         "org.freedesktop.portal.Desktop",
@@ -372,6 +392,7 @@ async fn run(
     )
     .await
     .map_err(|e| e.to_string())?;
+    let mut activated = raw.receive_signal("Activated").await.map_err(|e| e.to_string())?;
     let mut changed = raw
         .receive_signal("ShortcutsChanged")
         .await
@@ -383,21 +404,24 @@ async fn run(
 
     loop {
         tokio::select! {
-            event = activated.next() => {
-                let Some(event) = event else { return Err("the shortcut service stopped".into()) };
-                let Some(action) = Action::from_config_name(event.shortcut_id()) else { continue };
-                // The desktop's permission to take focus, for the popup.
-                let token = event
-                    .options()
-                    .get("activation_token")
-                    .and_then(|v| <&str>::try_from(v).ok())
-                    .map(str::to_string);
+            message = activated.next() => {
+                let Some(message) = message else { return Err("the shortcut service stopped".into()) };
+                let Some((id, token)) = read_activated(&message) else {
+                    log::warn!(
+                        "unreadable shortcut press from the desktop ({})",
+                        message.body().signature()
+                    );
+                    continue;
+                };
+                log::info!("desktop shortcut pressed: {id}");
+                let Some(action) = Action::from_config_name(&id) else { continue };
                 let handle = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Some(token) = token {
                         crate::popup::set_activation_token(&handle, &token);
                     }
                     shortcuts::run(&handle, action);
+                    log::info!("{action:?} done; popup open: {}", crate::popup::is_open(&handle));
                 });
             }
             message = changed.next() => {
