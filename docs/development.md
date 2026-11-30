@@ -43,6 +43,8 @@ locally needs the signing key (below) in `TAURI_SIGNING_PRIVATE_KEY` and
    any update package has no signature.
 3. Check the draft, then publish it as a normal release. Installed copies read `latest.json` from
    the newest published, non-pre-release release, so drafts and pre-releases reach no one.
+4. Point the download links in `README.md` and `README.vi.md` at the new version (the file
+   names carry it, e.g. `Klipp_X.Y.Z_aarch64.dmg`).
 
 Update packages are signed with the key in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the matching public key is in `app/tauri.conf.json`. Keep

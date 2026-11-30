@@ -53,12 +53,16 @@ Giao diện của Klipp hiện bằng tiếng Anh.
 
 Tải file cho máy của bạn ở **[bản phát hành mới nhất](https://github.com/kingleykin/klipp/releases/latest)**.
 
-| Hệ thống | File |
+Phiên bản mới nhất: **0.3.0**
+
+| Hệ thống | Tải về |
 |---|---|
-| macOS 11+, chip Apple (M1 trở lên) | `Klipp_x.y.z_aarch64.dmg` |
-| macOS 11+, chip Intel | `Klipp_x.y.z_x64.dmg` |
-| Ubuntu / Debian | `Klipp_x.y.z_amd64.deb` (x86_64) hoặc `Klipp_x.y.z_arm64.deb` |
-| Linux bất kỳ | `Klipp_x.y.z_amd64.AppImage` (x86_64) hoặc `Klipp_x.y.z_aarch64.AppImage` |
+| macOS 11+, chip Apple (M1 trở lên) | [Klipp_0.3.0_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_aarch64.dmg) |
+| macOS 11+, chip Intel | [Klipp_0.3.0_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_x64.dmg) |
+| Ubuntu / Debian, x86_64 | [Klipp_0.3.0_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_amd64.deb) |
+| Ubuntu / Debian, arm64 | [Klipp_0.3.0_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_arm64.deb) |
+| Linux bất kỳ, x86_64 | [Klipp_0.3.0_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_amd64.AppImage) |
+| Linux bất kỳ, arm64 | [Klipp_0.3.0_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_aarch64.AppImage) |
 
 > Klipp chưa được ký bằng Apple Developer ID, nên lần đầu mở macOS sẽ cảnh báo. Các bước dưới đây chỉ cần làm một lần.
 
