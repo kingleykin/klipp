@@ -3,21 +3,54 @@
 Clipboard history for macOS and Linux, in the spirit of Windows' <kbd>Win</kbd>+<kbd>V</kbd>.
 Written in Rust, with a [Tauri](https://tauri.app) window in Apple's Liquid Glass style.
 
-> **Status: preview (0.2).** Everything in the plan is implemented. macOS is tested on a real
-> machine; Linux is tested in containers (X11 under Xvfb, Wayland under headless Sway) but not yet
-> on real GNOME, KDE or Hyprland desktops. See [docs/PLAN.md](docs/PLAN.md).
+> **Status: pre-release (0.2.2).** Everything in the plan is implemented. macOS is tested on a real
+> machine. On Linux, CI tests X11 (Xvfb) and Wayland (headless Sway); on a real Ubuntu 26.04
+> (GNOME 50, Wayland) the shortcut works, and copying and pasting there are still being tested.
+> KDE and Hyprland are untested. See [docs/PLAN.md](docs/PLAN.md).
+
+## Download
+
+Latest version: **0.2.2** (pre-release) · [all releases](https://github.com/kingleykin/klipp/releases)
+
+| System | Download |
+|---|---|
+| macOS, Apple Silicon (M1 and later) | [Klipp_0.2.2_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_aarch64.dmg) |
+| macOS, Intel | [Klipp_0.2.2_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_x64.dmg) |
+| Debian, Ubuntu (x86_64) | [Klipp_0.2.2_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_amd64.deb) |
+| Debian, Ubuntu (arm64) | [Klipp_0.2.2_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_arm64.deb) |
+| Other Linux (x86_64) | [Klipp_0.2.2_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_amd64.AppImage) |
+| Other Linux (arm64) | [Klipp_0.2.2_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_aarch64.AppImage) |
 
 ## Install
 
-Download the `.dmg` (macOS), `.deb` or `.AppImage` (Linux) from the
-[Releases page](https://github.com/kingleykin/klipp/releases).
+- **macOS:** open the `.dmg` and drag Klipp to Applications. The app is signed ad hoc, not
+  notarized, so macOS refuses to open it the first time: open it once, then go to **System Settings
+  → Privacy & Security** and click **Open Anyway** (or run
+  `xattr -dr com.apple.quarantine /Applications/Klipp.app`). Klipp lives in the menu bar (no Dock
+  icon). The `klipp` command is inside the app at `Klipp.app/Contents/MacOS/klipp`.
+- **Debian, Ubuntu:** `sudo apt install ./Klipp_0.2.2_amd64.deb`, then start **Klipp** from the
+  app menu. This also installs the `klipp` command. The menu-bar (tray) icon needs
+  `libayatana-appindicator3` (installed as a dependency); GNOME shows it only with the
+  AppIndicator extension, which Ubuntu enables by default.
+- **AppImage:** `chmod +x Klipp_0.2.2_amd64.AppImage` and run it. It has no separate `klipp`
+  command; use `Klipp_0.2.2_amd64.AppImage toggle` (also `open`, `close`, `settings`, `status`).
 
-- **macOS:** the app is not yet notarized, so the first time, right-click Klipp.app → Open. Klipp
-  lives in the menu bar (no Dock icon). The installer also contains the `klipp` command in
-  `Klipp.app/Contents/MacOS/klipp`.
-- **Linux:** the `.deb` installs the app and `/usr/bin/klipp`. The menu-bar (tray) icon needs
-  `libayatana-appindicator3`. The AppImage has no separate `klipp` command; use
-  `Klipp.AppImage toggle` (also `open`, `close`, `settings`, `status`).
+## How to use
+
+1. Start Klipp. It runs in the background with an icon in the menu bar (macOS) or the top bar
+   (Linux), and records everything you copy from then on.
+2. Copy as usual with <kbd>⌘</kbd><kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+3. Where you want to paste, press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> (macOS) or
+   <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> (Linux). The history opens next to your cursor
+   (on Linux Wayland, where the desktop places it).
+4. Pick an entry with the arrow keys (or type to search) and press <kbd>↵</kbd>: Klipp pastes it
+   into the app you were in (on Linux Wayland this needs `ydotool` or `wtype`, otherwise press
+   <kbd>Ctrl</kbd>+<kbd>V</kbd> yourself). <kbd>esc</kbd> closes the history.
+5. Change shortcuts, how much history to keep and which apps to ignore in **Settings** (the
+   menu-bar icon → Settings…).
+
+On macOS, allow Klipp in **System Settings → Privacy & Security → Accessibility** the first time,
+so it can paste for you (see [Pasting for you](#pasting-for-you)).
 
 ## Shortcuts
 
@@ -90,6 +123,17 @@ otherwise next to the pointer.
 
 On Linux, Klipp watches the clipboard with XFixes on X11 and the data-control protocol on Wayland
 (KDE, wlroots compositors); on GNOME Wayland it falls back to XWayland and then to polling.
+
+## Troubleshooting on Linux
+
+- **`klipp status`** shows whether Klipp is recording, which shortcuts are bound and how many
+  problems it has (the popup lists them).
+- **Logs:** quit Klipp, then run `RUST_LOG=info klipp-app` in a terminal. On Wayland, each press of
+  the shortcut logs `desktop shortcut pressed: toggle_history`; if pressing it logs nothing, the
+  desktop did not send it (see input methods above).
+- **GNOME:** shortcuts from apps do not work while the Overview (<kbd>Super</kbd>) is open. If you
+  restart the portal (`systemctl --user restart xdg-desktop-portal`), restart Klipp too, or its
+  shortcut stops until you do.
 
 ## Privacy
 
@@ -177,6 +221,21 @@ scripts/               icon generator, quick macOS bundle
 ## Tiếng Việt
 
 Klipp là công cụ lịch sử clipboard cho macOS và Linux, giống <kbd>Win</kbd>+<kbd>V</kbd> trên Windows.
+
+- **Mở bảng lịch sử:** <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> trên macOS,
+  <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> trên Linux. Đổi phím trong Settings.
+- **Tải về:** chọn file theo máy ở mục [Download](#download) phía trên (macOS: `.dmg`;
+  Ubuntu: `.deb`, cài bằng `sudo apt install ./Klipp_0.2.2_amd64.deb`). Trên macOS, lần đầu mở cần
+  vào **System Settings → Privacy & Security → Open Anyway**, và cấp quyền **Accessibility** để
+  Klipp tự dán.
+- **Cách dùng:** mở Klipp (chạy nền, có biểu tượng trên thanh menu), copy như bình thường, rồi bấm
+  phím tắt ở chỗ muốn dán; chọn mục bằng phím mũi tên hoặc gõ để tìm, <kbd>↵</kbd> để dán,
+  <kbd>esc</kbd> để đóng.
+- **Gõ tiếng Việt trên Linux (GNOME Wayland):** khi đang gõ trong ô văn bản, bộ gõ (Bamboo, Unikey…)
+  có thể "nuốt" phím tắt và hiện chữ "V" gạch chân thay vì mở bảng. Chuyển sang bàn phím thường
+  (<kbd>Super</kbd>+<kbd>Space</kbd>) trước khi bấm, hoặc đặt phím tắt có <kbd>Ctrl</kbd> hay
+  <kbd>Alt</kbd> trong GNOME Settings → Apps → Klipp.
+
 Kế hoạch chi tiết bằng tiếng Việt nằm ở [docs/PLAN.md](docs/PLAN.md).
 
 ## License
