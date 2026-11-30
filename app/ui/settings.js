@@ -178,6 +178,7 @@ window.addEventListener("blur", () => stopRecording(true));
 
 function renderSystemShortcuts() {
   // Wayland: the desktop owns global shortcuts; Klipp can only ask it to show them.
+  const bound = new Map(settings.boundShortcuts);
   const rows = settings.shortcuts
     .filter((s) => s.keys)
     .map((s) => {
@@ -188,7 +189,7 @@ function renderSystemShortcuts() {
       label.textContent = s.label;
       const keys = document.createElement("span");
       keys.className = "helper";
-      keys.textContent = s.keys;
+      keys.textContent = bound.get(s.action) ?? "Not set up yet";
       row.append(label, keys);
       return row;
     });
@@ -201,7 +202,7 @@ function renderSystemShortcuts() {
   button.type = "button";
   button.className = "secondary";
   button.style.margin = "0 12px 12px";
-  button.textContent = "Change in System Settings…";
+  button.textContent = bound.size ? "Change in System Settings…" : "Set Up in System Settings…";
   button.addEventListener("click", () =>
     invoke("configure_system_shortcuts").catch((err) => say("shortcuts-status", String(err), true)),
   );

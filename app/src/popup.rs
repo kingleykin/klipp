@@ -43,6 +43,19 @@ pub fn toggle(app: &AppHandle) {
     if is_open(app) { hide(app, true) } else { show(app) }
 }
 
+/// Lets the next `show` take focus with the desktop's permission (Wayland): the
+/// portal hands an activation token with each shortcut press, and without one
+/// GNOME's focus-stealing prevention may leave the popup unfocused.
+#[cfg(target_os = "linux")]
+pub fn set_activation_token(app: &AppHandle, token: &str) {
+    use gtk::prelude::GtkWindowExt;
+    if let Some(win) = window(app)
+        && let Ok(gtk_window) = win.gtk_window()
+    {
+        gtk_window.set_startup_id(token);
+    }
+}
+
 pub fn show(app: &AppHandle) {
     let Some(win) = window(app) else { return };
 

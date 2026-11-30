@@ -100,6 +100,8 @@ pub struct SettingsView {
     shortcuts: Vec<ShortcutView>,
     /// Shortcuts are managed by the desktop (Wayland portal), not recorded here.
     system_shortcuts: bool,
+    /// (action, keys) actually in effect.
+    bound_shortcuts: Vec<(&'static str, String)>,
     max_items: usize,
     max_items_limit: usize,
     poll_interval_ms: u64,
@@ -160,6 +162,16 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settin
             })
             .collect(),
         system_shortcuts: state.uses_portal,
+        // With the portal, what the desktop really bound (none until confirmed).
+        bound_shortcuts: state
+            .shortcuts
+            .lock()
+            .map(|list| {
+                list.iter()
+                    .map(|r| (r.action.config_name(), r.display.clone()))
+                    .collect()
+            })
+            .unwrap_or_default(),
         max_items: config.history.max_items,
         max_items_limit: MAX_ITEMS_LIMIT,
         poll_interval_ms: config.history.poll_interval_ms,
@@ -277,10 +289,10 @@ pub fn configure_system_shortcuts(state: State<'_, AppState>) -> Result<(), Stri
             Some(tx) => tx
                 .try_send(crate::portal::Command::Configure)
                 .map_err(|e| e.to_string()),
-            None => Err(
-                "Your desktop's shortcut service is not available. Add a shortcut that runs `klipp toggle` in your keyboard settings."
-                    .into(),
-            ),
+            None => Err(format!(
+                "Your desktop's shortcut service is not available. In your keyboard settings, add a shortcut that runs: {}",
+                crate::portal::toggle_command()
+            )),
         }
     }
     #[cfg(not(target_os = "linux"))]

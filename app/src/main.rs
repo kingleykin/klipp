@@ -78,6 +78,12 @@ pub struct AppState {
     portal: Mutex<Option<tokio::sync::mpsc::Sender<portal::Command>>>,
 }
 
+/// Tells the popup to fetch the status again.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn status_changed(app: &AppHandle) {
+    let _ = app.emit(STATUS_CHANGED, ());
+}
+
 /// Adds a problem to the status and opens the popup so the user sees it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn report_problem(app: &AppHandle, problem: String) {
@@ -545,6 +551,7 @@ fn load_config(problems: &mut Vec<String>) -> (Config, bool, bool) {
             return (Config::default(), false, false);
         }
     };
+    let config = migrate_linux_shortcuts(config, &path);
     let history = config.history_problems();
     for p in &history {
         problems.push(format!("{}: {p}", path.display()));
@@ -583,6 +590,12 @@ fn forward_command(arg: &str) -> Option<i32> {
         _ => return None,
     };
     let socket = paths::socket_file().ok()?;
+    let not_running = |e: &std::io::Error| {
+        matches!(
+            e.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+        )
+    };
     match klipp_core::ipc::send(&socket, request) {
         Ok(reply) => match reply.strip_prefix("error ") {
             Some(e) => {
@@ -597,9 +610,46 @@ fn forward_command(arg: &str) -> Option<i32> {
                 Some(0)
             }
         },
-        // Not running yet: start normally (and for `toggle`/`open`, show the popup).
-        Err(_) => None,
+        // Not running yet: `toggle`, `open` and `settings` start Klipp; `status`
+        // and `close` just say so.
+        Err(e) if not_running(&e) => match request {
+            Request::Status => {
+                println!("not running");
+                Some(1)
+            }
+            Request::Hide => Some(0),
+            _ => None,
+        },
+        // Running but not answering: never start a second, competing instance.
+        Err(e) => {
+            eprintln!("klipp: the running Klipp did not answer ({e})");
+            Some(1)
+        }
     }
+}
+
+/// Klipp 0.2.0 used Super+V (popup) and Super+Shift+V (paste newest) on Linux.
+/// Super+V belongs to the desktop, so a config still holding exactly that pair is
+/// moved to the new defaults (and saved, so Settings shows the truth).
+fn migrate_linux_shortcuts(mut config: Config, path: &std::path::Path) -> Config {
+    if !cfg!(target_os = "linux") {
+        return config;
+    }
+    let old = |s: &str| Some(klipp_core::Hotkey::parse(s).expect("valid"));
+    if config.hotkeys.toggle_history.0 == old("Super+V")
+        && config.hotkeys.paste_plain_last.0 == old("Super+Shift+V")
+    {
+        let defaults = Config::default().hotkeys;
+        config.hotkeys.toggle_history = defaults.toggle_history;
+        config.hotkeys.paste_plain_last = defaults.paste_plain_last;
+        log::info!("moved the Linux shortcuts to the new defaults (Super+Shift+V opens the history)");
+        if path.exists()
+            && let Err(e) = config.save(path)
+        {
+            log::warn!("could not save the updated shortcuts: {e}");
+        }
+    }
+    config
 }
 
 fn main() {
@@ -610,6 +660,7 @@ fn main() {
         std::process::exit(code);
     }
     let open_at_start = matches!(first_arg.as_deref(), Some("toggle" | "open"));
+    let settings_at_start = first_arg.as_deref() == Some("settings");
 
     // One Klipp per data directory. The lock is held until the process exits.
     let _instance_lock = match single_instance::acquire() {
@@ -739,6 +790,9 @@ fn main() {
             // popup at launch so the user sees why, instead of a silent tray icon.
             if has_problems || !system::accessibility_trusted() || open_at_start {
                 popup::show(&handle);
+            }
+            if settings_at_start && let Err(e) = settings::open(&handle) {
+                log::error!("could not open Settings: {e}");
             }
             Ok(())
         })
