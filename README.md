@@ -3,23 +3,23 @@
 Clipboard history for macOS and Linux, in the spirit of Windows' <kbd>Win</kbd>+<kbd>V</kbd>.
 Written in Rust, with a [Tauri](https://tauri.app) window in Apple's Liquid Glass style.
 
-> **Status: pre-release (0.2.2).** Everything in the plan is implemented. macOS is tested on a real
+> **Status: 0.3.0.** Everything in the plan is implemented. macOS is tested on a real
 > machine. On Linux, CI tests X11 (Xvfb) and Wayland (headless Sway); on a real Ubuntu 26.04
 > (GNOME 50, Wayland) the shortcut works, and copying and pasting there are still being tested.
 > KDE and Hyprland are untested. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Download
 
-Latest version: **0.2.2** (pre-release) · [all releases](https://github.com/kingleykin/klipp/releases)
+Latest version: **0.3.0** · [all releases](https://github.com/kingleykin/klipp/releases)
 
 | System | Download |
 |---|---|
-| macOS, Apple Silicon (M1 and later) | [Klipp_0.2.2_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_aarch64.dmg) |
-| macOS, Intel | [Klipp_0.2.2_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_x64.dmg) |
-| Debian, Ubuntu (x86_64) | [Klipp_0.2.2_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_amd64.deb) |
-| Debian, Ubuntu (arm64) | [Klipp_0.2.2_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_arm64.deb) |
-| Other Linux (x86_64) | [Klipp_0.2.2_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_amd64.AppImage) |
-| Other Linux (arm64) | [Klipp_0.2.2_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.2.2/Klipp_0.2.2_aarch64.AppImage) |
+| macOS, Apple Silicon (M1 and later) | [Klipp_0.3.0_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_aarch64.dmg) |
+| macOS, Intel | [Klipp_0.3.0_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_x64.dmg) |
+| Debian, Ubuntu (x86_64) | [Klipp_0.3.0_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_amd64.deb) |
+| Debian, Ubuntu (arm64) | [Klipp_0.3.0_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_arm64.deb) |
+| Other Linux (x86_64) | [Klipp_0.3.0_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_amd64.AppImage) |
+| Other Linux (arm64) | [Klipp_0.3.0_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_aarch64.AppImage) |
 
 ## Install
 
@@ -28,12 +28,12 @@ Latest version: **0.2.2** (pre-release) · [all releases](https://github.com/kin
   → Privacy & Security** and click **Open Anyway** (or run
   `xattr -dr com.apple.quarantine /Applications/Klipp.app`). Klipp lives in the menu bar (no Dock
   icon). The `klipp` command is inside the app at `Klipp.app/Contents/MacOS/klipp`.
-- **Debian, Ubuntu:** `sudo apt install ./Klipp_0.2.2_amd64.deb`, then start **Klipp** from the
+- **Debian, Ubuntu:** `sudo apt install ./Klipp_0.3.0_amd64.deb`, then start **Klipp** from the
   app menu. This also installs the `klipp` command. The menu-bar (tray) icon needs
   `libayatana-appindicator3` (installed as a dependency); GNOME shows it only with the
   AppIndicator extension, which Ubuntu enables by default.
-- **AppImage:** `chmod +x Klipp_0.2.2_amd64.AppImage` and run it. It has no separate `klipp`
-  command; use `Klipp_0.2.2_amd64.AppImage toggle` (also `open`, `close`, `settings`, `status`).
+- **AppImage:** `chmod +x Klipp_0.3.0_amd64.AppImage` and run it. It has no separate `klipp`
+  command; use `Klipp_0.3.0_amd64.AppImage toggle` (also `open`, `close`, `settings`, `status`).
 
 ## How to use
 
@@ -241,7 +241,7 @@ Klipp là công cụ lịch sử clipboard cho macOS và Linux, giống <kbd>Win
 - **Mở bảng lịch sử:** <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> trên macOS,
   <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> trên Linux. Đổi phím trong Settings.
 - **Tải về:** chọn file theo máy ở mục [Download](#download) phía trên (macOS: `.dmg`;
-  Ubuntu: `.deb`, cài bằng `sudo apt install ./Klipp_0.2.2_amd64.deb`). Trên macOS, lần đầu mở cần
+  Ubuntu: `.deb`, cài bằng `sudo apt install ./Klipp_0.3.0_amd64.deb`). Trên macOS, lần đầu mở cần
   vào **System Settings → Privacy & Security → Open Anyway**, và cấp quyền **Accessibility** để
   Klipp tự dán.
 - **Cách dùng:** mở Klipp (chạy nền, có biểu tượng trên thanh menu), copy như bình thường, rồi bấm
