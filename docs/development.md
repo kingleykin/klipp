@@ -50,8 +50,20 @@ The macOS app is signed with Klipp's own self-signed certificate ("Klipp Code Si
 secrets `MACOS_CERTIFICATE` (a base64 `.p12`) and `MACOS_CERTIFICATE_PASSWORD`. The certificate is
 not Apple's, so Gatekeeper still asks once; but every version has the same signing identity, so
 macOS keeps the Accessibility permission across updates. CI trusts it on the runner only, so
-`codesign` accepts it. Without the secrets, builds are signed ad hoc. Keep the `.p12` safe and
-reuse it: a new certificate means every user grants the permission again.
+`codesign` accepts it. Without the secrets, builds are signed ad hoc (a tag build in this
+repository fails instead). Keep the `.p12` safe and reuse it: a new certificate means every user
+grants the permission again. The current one is valid until November 2036. A replacement needs
+the `codeSigning` extended key usage, for example:
+
+```bash
+/usr/bin/openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
+  -keyout key.pem -out cert.pem -subj "/CN=Klipp Code Signing" -extensions ext \
+  -config <(printf '[req]\ndistinguished_name=dn\n[dn]\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n')
+/usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -name "Klipp Code Signing" -out klipp.p12
+```
+
+(`/usr/bin/openssl` is LibreSSL, whose `.p12` files `security import` reads; with OpenSSL 3 add
+`-legacy`.)
 
 Update packages are signed with the key in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the matching public key is in `app/tauri.conf.json`. Keep

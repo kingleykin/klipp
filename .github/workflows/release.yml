@@ -71,6 +71,11 @@ jobs:
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
         run: |
           if [ -z "$MACOS_CERTIFICATE" ]; then
+            # A release signed ad hoc would cost every user the permission again.
+            if [ "$GITHUB_REPOSITORY" = "kingleykin/klipp" ] && [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ]; then
+              echo "::error::The MACOS_CERTIFICATE secret is missing; a release must be signed with it."
+              exit 1
+            fi
             echo "No MACOS_CERTIFICATE secret: signing ad hoc."
             exit 0
           fi
@@ -119,7 +124,13 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then
             app=../target/${{ matrix.target }}/release/bundle/macos/Klipp.app
             codesign --verify --deep --strict "$app"
-            codesign -d -r- "$app"
+            requirement=$(codesign -d -r- "$app" 2>&1)
+            echo "$requirement"
+            # Signed with the certificate, the requirement names it, not this build's hash.
+            if [ -n "${SIGNING_IDENTITY:-}" ] && ! grep -q "certificate leaf" <<< "$requirement"; then
+              echo "::error::Klipp.app is not signed with the Klipp certificate"
+              exit 1
+            fi
           fi
 
       - name: Collect files
