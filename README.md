@@ -3,6 +3,11 @@
 Clipboard history for macOS and Linux, in the spirit of Windows' <kbd>Win</kbd>+<kbd>V</kbd>.
 Written in Rust, with a [Tauri](https://tauri.app) window in Apple's Liquid Glass style.
 
+<p align="center">
+  <img src="docs/images/popup-light.jpg" width="380" alt="Klipp's history popup in light mode: a search field and recent copies, pinned ones first">
+  <img src="docs/images/popup-dark.jpg" width="380" alt="The same popup in dark mode">
+</p>
+
 > **Status: 0.3.0.** Everything in the plan is implemented. macOS is tested on a real
 > machine. On Linux, CI tests X11 (Xvfb) and Wayland (headless Sway); on a real Ubuntu 26.04
 > (GNOME 50, Wayland) the shortcut works, and copying and pasting there are still being tested.
@@ -21,19 +26,64 @@ Latest version: **0.3.0** · [all releases](https://github.com/kingleykin/klipp/
 | Other Linux (x86_64) | [Klipp_0.3.0_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_amd64.AppImage) |
 | Other Linux (arm64) | [Klipp_0.3.0_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.0/Klipp_0.3.0_aarch64.AppImage) |
 
-## Install
+## Setup
 
-- **macOS:** open the `.dmg` and drag Klipp to Applications. The app is signed ad hoc, not
-  notarized, so macOS refuses to open it the first time: open it once, then go to **System Settings
-  → Privacy & Security** and click **Open Anyway** (or run
-  `xattr -dr com.apple.quarantine /Applications/Klipp.app`). Klipp lives in the menu bar (no Dock
-  icon). The `klipp` command is inside the app at `Klipp.app/Contents/MacOS/klipp`.
-- **Debian, Ubuntu:** `sudo apt install ./Klipp_0.3.0_amd64.deb`, then start **Klipp** from the
-  app menu. This also installs the `klipp` command. The menu-bar (tray) icon needs
-  `libayatana-appindicator3` (installed as a dependency); GNOME shows it only with the
-  AppIndicator extension, which Ubuntu enables by default.
-- **AppImage:** `chmod +x Klipp_0.3.0_amd64.AppImage` and run it. It has no separate `klipp`
-  command; use `Klipp_0.3.0_amd64.AppImage toggle` (also `open`, `close`, `settings`, `status`).
+### macOS
+
+1. Download the `.dmg` for your Mac (Apple Silicon or Intel, see [Download](#download)), open it
+   and drag **Klipp** to **Applications**.
+2. Open Klipp from Applications. Klipp is not notarized by Apple, so the first time macOS refuses
+   to open it: go to **System Settings → Privacy & Security**, scroll down and click **Open
+   Anyway**. (Or run `xattr -dr com.apple.quarantine /Applications/Klipp.app` once in Terminal.)
+3. Klipp lives in the menu bar, with no Dock icon. Press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd>:
+   the first time, the history asks for permission to paste for you. Click **Open System
+   Settings…** and turn Klipp on under **Privacy & Security → Accessibility**. Without it, Klipp
+   still records and copies entries, and you press <kbd>⌘</kbd><kbd>V</kbd> yourself (**Use Copy
+   Only**).
+
+   <img src="docs/images/setup-macos.jpg" width="380" alt="The popup asking for the Accessibility permission, with Open System Settings… and Use Copy Only buttons">
+
+4. Open **Settings** (menu-bar icon → Settings…, or <kbd>⌘</kbd><kbd>,</kbd> in the history) to
+   start Klipp at login, change the shortcuts or turn automatic updates off.
+
+   <img src="docs/images/settings-general.jpg" width="560" alt="Settings, General: Launch at login and Updates">
+
+The `klipp` command is inside the app, at `/Applications/Klipp.app/Contents/MacOS/klipp`.
+
+### Ubuntu, Debian
+
+1. Download the `.deb` (x86_64 or arm64, see [Download](#download)) and install it:
+
+   ```bash
+   sudo apt install ./Klipp_0.3.0_amd64.deb
+   ```
+
+   This also installs the `klipp` command. The top-bar icon uses `libayatana-appindicator3`
+   (installed with it); GNOME shows it through the AppIndicator extension, which Ubuntu turns on
+   by default.
+2. Start **Klipp** from the app menu.
+3. On **Wayland** (Ubuntu's default), GNOME asks you to confirm Klipp's shortcut,
+   <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. Click **Add**. To change it later, open
+   **Settings → Shortcuts → Change in System Settings…**. On **X11**, Klipp registers the
+   shortcut itself, and you can change it in Settings.
+4. To have Klipp paste for you on Wayland, install `wtype` (Sway, Hyprland) or
+   [`ydotool`](https://github.com/ReimuNotMoe/ydotool) with its `ydotoold` service running (GNOME,
+   KDE). Without either, Klipp copies the entry and you press <kbd>Ctrl</kbd>+<kbd>V</kbd>. On X11
+   pasting works out of the box.
+5. If you type with an input method (IBus, Fcitx; for Vietnamese: Bamboo, Unikey), read
+   [Input methods](#input-methods) below. Settings shows a warning when it sees one.
+
+   <img src="docs/images/settings-linux.jpg" width="560" alt="Settings on Linux: shortcuts managed by the desktop, and a warning that the input method may catch Super+Shift+V">
+
+### Other Linux (AppImage)
+
+```bash
+chmod +x Klipp_0.3.0_amd64.AppImage
+./Klipp_0.3.0_amd64.AppImage
+```
+
+The AppImage has no separate `klipp` command; run `Klipp_0.3.0_amd64.AppImage toggle` (also
+`open`, `close`, `settings`, `status`). The rest is as for Ubuntu above.
 
 ## How to use
 
@@ -76,7 +126,10 @@ menu-bar icon still works then, and asks before installing.
 | Pause recording, clear history | not set | not set |
 
 Change them in **Settings → Shortcuts** (menu-bar icon → Settings…, or <kbd>⌘</kbd><kbd>,</kbd> in
-the popup): click a shortcut and press the new keys. A shortcut another app already uses, or one
+the popup): click a shortcut and press the new keys.
+
+<img src="docs/images/settings-shortcuts.jpg" width="560" alt="Settings, Shortcuts: a recorder button for each action">
+ A shortcut another app already uses, or one
 the system reserves, is refused and the previous one stays.
 
 On Linux, <kbd>Super</kbd>+<kbd>V</kbd> is left to the desktop (GNOME's notification list, KDE's
@@ -89,7 +142,9 @@ Klipp's shortcut; change it later in Settings → Shortcuts → *Change in Syste
 desktop without that portal (Sway, older GNOME), add a shortcut in your keyboard settings that runs
 `klipp toggle` (with the AppImage: `/path/to/Klipp.AppImage toggle`).
 
-**Input methods** (IBus, Fcitx; for example Vietnamese with Bamboo or Unikey): on GNOME Wayland the
+### Input methods
+
+With an input method (IBus, Fcitx; for example Vietnamese with Bamboo or Unikey), on GNOME Wayland the
 input method sees keys before the desktop's shortcuts whenever a text field has focus. Some, such
 as Vietnamese ones, turn <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> into an underlined,
 unconfirmed "V" instead, and the history does not open. Switch to your plain keyboard layout first
@@ -240,10 +295,21 @@ Klipp là công cụ lịch sử clipboard cho macOS và Linux, giống <kbd>Win
 
 - **Mở bảng lịch sử:** <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> trên macOS,
   <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> trên Linux. Đổi phím trong Settings.
-- **Tải về:** chọn file theo máy ở mục [Download](#download) phía trên (macOS: `.dmg`;
-  Ubuntu: `.deb`, cài bằng `sudo apt install ./Klipp_0.3.0_amd64.deb`). Trên macOS, lần đầu mở cần
-  vào **System Settings → Privacy & Security → Open Anyway**, và cấp quyền **Accessibility** để
-  Klipp tự dán.
+- **Tải về:** chọn file theo máy ở mục [Download](#download) phía trên.
+- **Cài trên macOS:**
+  1. Mở file `.dmg`, kéo **Klipp** vào **Applications**.
+  2. Mở Klipp. Lần đầu macOS sẽ chặn: vào **System Settings → Privacy & Security**, bấm
+     **Open Anyway**.
+  3. Bấm <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd>, chọn **Open System Settings…** rồi bật Klipp trong
+     **Privacy & Security → Accessibility** để Klipp tự dán.
+  4. Vào **Settings → General** để bật "Launch at login" (mở cùng máy).
+- **Cài trên Ubuntu:**
+  1. Chạy `sudo apt install ./Klipp_0.3.0_amd64.deb`, rồi mở **Klipp** từ danh sách ứng dụng.
+  2. GNOME sẽ hỏi xác nhận phím tắt <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>: bấm **Add**.
+  3. Muốn Klipp tự dán trên Wayland, cài `ydotool` và chạy dịch vụ `ydotoold`; nếu không, bạn
+     bấm <kbd>Ctrl</kbd>+<kbd>V</kbd> sau khi chọn mục.
+- **Cập nhật:** từ bản 0.3.0, Klipp tự kiểm tra và cài bản mới (bản `.deb` sẽ hỏi trước vì cần mật
+  khẩu). Tắt trong **Settings → General**.
 - **Cách dùng:** mở Klipp (chạy nền, có biểu tượng trên thanh menu), copy như bình thường, rồi bấm
   phím tắt ở chỗ muốn dán; chọn mục bằng phím mũi tên hoặc gõ để tìm, <kbd>↵</kbd> để dán,
   <kbd>esc</kbd> để đóng.
