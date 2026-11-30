@@ -219,9 +219,9 @@ function renderSystemShortcuts() {
     warning.className = "notice warning";
     warning.style.margin = "0 12px 12px";
     warning.textContent =
-      `Your input method (${settings.inputMethod}) may catch ${keys} while you type in a text field: ` +
-      "it types a letter and the history does not open. Switch to an English input source " +
-      "(Super+Space) first, or set a shortcut with Ctrl or Alt in System Settings.";
+      `Your input method (${settings.inputMethod}) may catch ${keys} while you type in a text field. ` +
+      "Some input methods, Vietnamese ones for example, then type a letter and the history does not open. " +
+      "Switch to your plain keyboard layout (Super+Space) first, or set a shortcut with Ctrl or Alt in System Settings.";
     extra.push(warning);
   }
   $("shortcut-rows").replaceChildren(...rows, note, ...extra, button);

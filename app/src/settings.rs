@@ -494,8 +494,14 @@ fn input_method() -> Option<String> {
         .and_then(|o| ibus_engine(&String::from_utf8_lossy(&o.stdout)));
     gnome.or_else(|| {
         let env = |k: &str| std::env::var(k).unwrap_or_default().to_ascii_lowercase();
-        let fcitx = env("XMODIFIERS").contains("fcitx") || env("GTK_IM_MODULE").contains("fcitx");
-        fcitx.then(|| "Fcitx".to_string())
+        let uses = |im: &str| env("XMODIFIERS").contains(im) || env("GTK_IM_MODULE").contains(im);
+        if uses("fcitx") {
+            Some("Fcitx".to_string())
+        } else if uses("ibus") {
+            Some("IBus".to_string())
+        } else {
+            None
+        }
     })
 }
 
@@ -520,7 +526,7 @@ mod tests {
 
     #[test]
     fn input_sources() {
-        let engine = |s: &str| ibus_engine(s);
+        let engine = ibus_engine;
         assert_eq!(
             engine("[('xkb', 'us'), ('ibus', 'Bamboo')]").as_deref(),
             Some("Bamboo")

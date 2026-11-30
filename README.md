@@ -42,9 +42,9 @@ desktop without that portal (Sway, older GNOME), add a shortcut in your keyboard
 `klipp toggle` (with the AppImage: `/path/to/Klipp.AppImage toggle`).
 
 **Input methods** (IBus, Fcitx; for example Vietnamese with Bamboo or Unikey): on GNOME Wayland the
-input method sees keys before the desktop's shortcuts whenever a text field has focus, and some
-turn <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> into an underlined, unconfirmed "V" instead.
-The history then does not open. Switch to an English input source first
+input method sees keys before the desktop's shortcuts whenever a text field has focus. Some, such
+as Vietnamese ones, turn <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> into an underlined,
+unconfirmed "V" instead, and the history does not open. Switch to your plain keyboard layout first
 (<kbd>Super</kbd>+<kbd>Space</kbd>), or give Klipp a shortcut with <kbd>Ctrl</kbd> or <kbd>Alt</kbd>
 in GNOME Settings → Apps → Klipp. Klipp's Settings window warns when it sees an input method.
 
