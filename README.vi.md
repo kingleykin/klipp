@@ -143,9 +143,11 @@ Bộ gõ đã "nuốt" phím tắt. Chuyển sang bàn phím thường trước 
 
 Klipp kiểm tra GitHub ngay sau khi mở và cứ vài giờ một lần. Klipp chỉ cài bản cập nhật có chữ ký của dự án. Trên macOS và bản AppImage, Klipp tự cài và khởi động lại khi bạn không dùng. Bản `.deb` cần mật khẩu, nên Klipp chờ bạn chọn **Install Klipp x.y.z…** ở biểu tượng trên thanh menu hoặc trong Settings. Tắt tự động cập nhật trong **Settings → General**.
 
-### Sao macOS lại xin quyền Accessibility sau mỗi lần cập nhật?
+### macOS cứ xin quyền Accessibility dù Klipp đã được bật
 
-Klipp chưa được ký bằng Apple Developer ID, và macOS gắn quyền này với đúng bản đã cài. Bật lại Klipp trong **Privacy & Security → Accessibility**.
+System Settings vẫn còn giữ mục của một bản Klipp cũ, không còn khớp với app. Trong bảng lịch sử, bấm **Reset Klipp’s permission**: Klipp xóa mục cũ và xin quyền lại, rồi bạn bật Klipp lên.
+
+macOS gắn quyền này với chữ ký của app. Từ bản 0.3.1, mọi phiên bản đều được ký bằng cùng một chứng chỉ của Klipp, nên quyền được giữ qua các lần cập nhật và cài lại. Nếu bạn đang dùng 0.3.0 trở về trước, bạn cần cấp quyền thêm một lần nữa.
 
 ### Lịch sử được lưu ở đâu?
 

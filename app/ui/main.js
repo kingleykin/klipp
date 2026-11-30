@@ -846,6 +846,9 @@ async function showStatus() {
 }
 
 $("setup-open").addEventListener("click", openSettings);
+// After an update or reinstall, System Settings may keep an entry for the old
+// copy of Klipp that no longer applies: clear it and ask again.
+$("setup-reset").addEventListener("click", () => invoke("reset_accessibility").catch(showError));
 $("setup-skip").addEventListener("click", () => {
   try {
     localStorage.setItem(COPY_ONLY_KEY, "1");

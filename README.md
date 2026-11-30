@@ -141,9 +141,11 @@ Your input method caught the shortcut. Switch to your plain keyboard layout firs
 
 Klipp checks GitHub a little after it starts and then every few hours. It installs only updates signed with the project's key. On macOS and with the AppImage, it installs by itself and restarts when you are not using it. A `.deb` asks for your password, so Klipp waits for you to choose **Install Klipp x.y.z…** in the menu-bar icon or Settings. Turn automatic updates off in **Settings → General**.
 
-### Why does macOS ask for Accessibility again after an update?
+### macOS keeps asking for Accessibility, even though Klipp is on
 
-Klipp is not signed with an Apple Developer ID yet, and macOS ties the permission to the exact build. Turn Klipp on again under **Privacy & Security → Accessibility**.
+System Settings is still listing an older copy of Klipp, which no longer matches the app. In the history, click **Reset Klipp’s permission**: it removes the old entry and asks again, then turn Klipp on.
+
+macOS ties the permission to the app's signature. From 0.3.1, every version is signed with the same Klipp certificate, so the permission survives updates and reinstalls. Coming from 0.3.0 or earlier, you grant it once more.
 
 ### Where is my history stored?
 

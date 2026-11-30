@@ -348,6 +348,15 @@ footer button.danger { color: var(--danger); border-color: var(--danger); backgr
   color: #fff;
   font-weight: 600;
 }
+.setup .reset { margin-top: 6px; padding-top: 0; }
+.setup .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--focus);
+  font-size: inherit;
+}
+.setup .link:hover { text-decoration: underline; }
 .setup .secondary {
   margin-top: 8px;
   height: 28px;

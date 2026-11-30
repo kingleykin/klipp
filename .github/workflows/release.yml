@@ -58,6 +58,37 @@ jobs:
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
+      # Klipp's own code signing certificate (self-signed, not Apple's). Signing
+      # every version with it keeps the app's identity the same, so macOS keeps
+      # the Accessibility permission across updates. It is trusted only on this
+      # runner, so codesign accepts it; users never need to trust it. Without
+      # the secret (a fork), builds stay signed ad hoc.
+      - name: Import the macOS signing certificate
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ]; then
+            echo "No MACOS_CERTIFICATE secret: signing ad hoc."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/klipp-signing.keychain-db"
+          keychain_password=$(openssl rand -hex 16)
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/klipp.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/klipp.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/klipp.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c "Klipp Code Signing" -p "$keychain" > "$RUNNER_TEMP/klipp.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/klipp.pem"
+          security find-identity -v -p codesigning "$keychain"
+          echo "SIGNING_IDENTITY=Klipp Code Signing" >> "$GITHUB_ENV"
+
       # The installers also ship the `klipp` command (see bundle.*.files in tauri.conf.json).
       - name: Build the klipp command
         shell: bash
@@ -67,16 +98,29 @@ jobs:
           cp target/${{ matrix.target }}/release/klipp dist/klipp
           # Tauri signs only its own binary; an unsigned extra executable (the
           # x86_64 linker does not sign by default) would fail the bundle signature.
-          if [ "$RUNNER_OS" = "macOS" ]; then codesign --force --sign - dist/klipp; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            codesign --force --options runtime --sign "${SIGNING_IDENTITY:--}" dist/klipp
+          fi
 
       # With createUpdaterArtifacts, Tauri signs each update package (.app.tar.gz,
       # .AppImage, .deb) with this key; the app only installs packages it verifies.
       - name: Build the installers
         working-directory: app
+        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: |
+          signing=()
+          if [ -n "${SIGNING_IDENTITY:-}" ]; then
+            signing=(--config "{\"bundle\":{\"macOS\":{\"signingIdentity\":\"$SIGNING_IDENTITY\"}}}")
+          fi
+          cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} "${signing[@]}"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            app=../target/${{ matrix.target }}/release/bundle/macos/Klipp.app
+            codesign --verify --deep --strict "$app"
+            codesign -d -r- "$app"
+          fi
 
       - name: Collect files
         shell: bash

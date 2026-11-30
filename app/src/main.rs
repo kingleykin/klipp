@@ -448,6 +448,27 @@ fn open_accessibility_settings() -> Result<(), String> {
     system::open_accessibility_settings().map_err(|e| e.to_string())
 }
 
+/// Clears Klipp's Accessibility entry and asks again. After an update or a
+/// reinstall, System Settings may still list an old copy of Klipp that no
+/// longer matches the app, so turning it on does nothing.
+#[tauri::command]
+fn reset_accessibility(app: AppHandle) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err("only macOS has this permission".into());
+    }
+    let id = app.config().identifier.clone();
+    let output = std::process::Command::new("/usr/bin/tccutil")
+        .args(["reset", "Accessibility", &id])
+        .output()
+        .map_err(|e| format!("could not run tccutil: {e}"))?;
+    if !output.status.success() {
+        // Klipp was never listed: asking for the permission is all that is needed.
+        let why = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        log::warn!("tccutil reset Accessibility {id}: {why}");
+    }
+    system::open_accessibility_settings().map_err(|e| e.to_string())
+}
+
 // --- background recording -----------------------------------------------------
 
 /// Starts the background thread that records the clipboard into `store`.
@@ -880,7 +901,8 @@ fn main() {
             fit_popup,
             set_recording_paused,
             hide_popup,
-            open_accessibility_settings
+            open_accessibility_settings,
+            reset_accessibility
         ])
         .build(tauri::generate_context!());
 

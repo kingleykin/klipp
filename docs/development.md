@@ -46,6 +46,13 @@ locally needs the signing key (below) in `TAURI_SIGNING_PRIVATE_KEY` and
 4. Point the download links in `README.md` and `README.vi.md` at the new version (the file
    names carry it, e.g. `Klipp_X.Y.Z_aarch64.dmg`).
 
+The macOS app is signed with Klipp's own self-signed certificate ("Klipp Code Signing"), from the
+secrets `MACOS_CERTIFICATE` (a base64 `.p12`) and `MACOS_CERTIFICATE_PASSWORD`. The certificate is
+not Apple's, so Gatekeeper still asks once; but every version has the same signing identity, so
+macOS keeps the Accessibility permission across updates. CI trusts it on the runner only, so
+`codesign` accepts it. Without the secrets, builds are signed ad hoc. Keep the `.p12` safe and
+reuse it: a new certificate means every user grants the permission again.
+
 Update packages are signed with the key in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the matching public key is in `app/tauri.conf.json`. Keep
 the private key safe: without it, installed copies cannot be updated.
