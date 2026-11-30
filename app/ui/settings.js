@@ -210,7 +210,21 @@ function renderSystemShortcuts() {
       say("shortcuts-status", String(err), true);
     }
   });
-  $("shortcut-rows").replaceChildren(...rows, note, button);
+  const extra = [];
+  if (settings.inputMethod) {
+    // Input methods see keys before the desktop's shortcuts while a text field
+    // has focus, and some type a letter instead (the shortcut never fires).
+    const keys = bound.get("toggle_history") ?? "the shortcut";
+    const warning = document.createElement("p");
+    warning.className = "notice warning";
+    warning.style.margin = "0 12px 12px";
+    warning.textContent =
+      `Your input method (${settings.inputMethod}) may catch ${keys} while you type in a text field: ` +
+      "it types a letter and the history does not open. Switch to an English input source " +
+      "(Super+Space) first, or set a shortcut with Ctrl or Alt in System Settings.";
+    extra.push(warning);
+  }
+  $("shortcut-rows").replaceChildren(...rows, note, ...extra, button);
   $("restore-defaults").hidden = true;
 }
 

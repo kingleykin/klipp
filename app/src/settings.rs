@@ -102,6 +102,9 @@ pub struct SettingsView {
     system_shortcuts: bool,
     /// (action, keys) actually in effect.
     bound_shortcuts: Vec<(&'static str, String)>,
+    /// An input method that may catch the desktop's shortcuts while you type
+    /// (Wayland), e.g. "Bamboo"; the window warns about it.
+    input_method: Option<String>,
     max_items: usize,
     max_items_limit: usize,
     poll_interval_ms: u64,
@@ -172,6 +175,7 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settin
                     .collect()
             })
             .unwrap_or_default(),
+        input_method: if state.uses_portal { input_method() } else { None },
         max_items: config.history.max_items,
         max_items_limit: MAX_ITEMS_LIMIT,
         poll_interval_ms: config.history.poll_interval_ms,
@@ -477,9 +481,58 @@ pub fn open_project_page() -> Result<(), String> {
     launch(opener, std::ffi::OsStr::new(URL))
 }
 
+/// The input method in use, if any. On GNOME Wayland an input method sees keys
+/// before the desktop's shortcuts whenever a text field has focus, and some
+/// (Vietnamese ones such as Bamboo) turn Super+Shift+V into a typed letter.
+#[cfg(target_os = "linux")]
+fn input_method() -> Option<String> {
+    let gnome = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.input-sources", "sources"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| ibus_engine(&String::from_utf8_lossy(&o.stdout)));
+    gnome.or_else(|| {
+        let env = |k: &str| std::env::var(k).unwrap_or_default().to_ascii_lowercase();
+        let fcitx = env("XMODIFIERS").contains("fcitx") || env("GTK_IM_MODULE").contains("fcitx");
+        fcitx.then(|| "Fcitx".to_string())
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn input_method() -> Option<String> {
+    None
+}
+
+/// The first IBus engine in GNOME's input sources, e.g. "Bamboo" from
+/// `[('xkb', 'us'), ('ibus', 'Bamboo')]` (other ids: "Unikey", "m17n:vi:telex").
+#[cfg(any(target_os = "linux", test))]
+fn ibus_engine(sources: &str) -> Option<String> {
+    const IBUS: &str = "('ibus', '";
+    let rest = &sources[sources.find(IBUS)? + IBUS.len()..];
+    let name = &rest[..rest.find('\'')?];
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::valid_app_id;
+    use super::{ibus_engine, valid_app_id};
+
+    #[test]
+    fn input_sources() {
+        let engine = |s: &str| ibus_engine(s);
+        assert_eq!(
+            engine("[('xkb', 'us'), ('ibus', 'Bamboo')]").as_deref(),
+            Some("Bamboo")
+        );
+        assert_eq!(
+            engine("[('ibus', 'm17n:vi:telex')]").as_deref(),
+            Some("m17n:vi:telex")
+        );
+        assert_eq!(engine("[('xkb', 'us')]"), None);
+        assert_eq!(engine("@a(ss) []"), None);
+        assert_eq!(engine("[('ibus', '"), None);
+    }
 
     #[test]
     fn app_ids() {
