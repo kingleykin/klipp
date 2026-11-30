@@ -18,6 +18,7 @@ mod settings;
 mod shortcuts;
 mod single_instance;
 mod tray;
+mod updater;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -66,6 +67,9 @@ pub struct AppState {
     /// Serializes paste requests from the generation bump to the clipboard write,
     /// so an older request can never overwrite a newer one's content.
     paste_lock: Mutex<()>,
+    /// Pastes still in progress, including the delayed keystroke after the
+    /// popup hides; an update restart waits for them.
+    pastes_running: Arc<std::sync::atomic::AtomicUsize>,
     /// Shortcuts are off while Settings records a new one.
     shortcuts_suspended: AtomicBool,
     /// What Klipp itself last put on the clipboard, so the watcher does not record
@@ -670,9 +674,22 @@ fn main() {
     };
     let open_at_start = matches!(first_arg.as_deref(), Some("toggle" | "open"));
     let settings_at_start = first_arg.as_deref() == Some("settings");
+    // Started by Klipp itself after installing an update: the old process may
+    // still be exiting, so wait for it to let go of the lock.
+    let after_update = first_arg.as_deref() == Some(updater::AFTER_UPDATE_ARG);
+    let mut lock = single_instance::acquire();
+    if after_update {
+        for _ in 0..100 {
+            if !matches!(lock, Ok(None)) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            lock = single_instance::acquire();
+        }
+    }
 
     // One Klipp per data directory. The lock is held until the process exits.
-    let _instance_lock = match single_instance::acquire() {
+    let _instance_lock = match lock {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
             if ipc_server::hand_over_to_running_instance(handover) {
@@ -719,6 +736,7 @@ fn main() {
         undo: Mutex::new(Vec::new()),
         settings_lock: Mutex::new(()),
         paste_lock: Mutex::new(()),
+        pastes_running: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         shortcuts_suspended: AtomicBool::new(false),
         own_write: Mutex::new(None),
         uses_portal: cfg!(target_os = "linux") && wayland_session(),
@@ -730,6 +748,8 @@ fn main() {
     // `invoke`) can exist before `setup` runs.
     let result = tauri::Builder::default()
         .manage(state)
+        .manage(updater::Updates::new())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -782,6 +802,7 @@ fn main() {
             {
                 new_problems.push(format!("The menu-bar icon is unavailable: {e}"));
             }
+            updater::start(&handle);
             #[cfg(target_os = "macos")]
             if let Some(win) = handle.get_webview_window(popup::LABEL) {
                 macos::allow_over_full_screen_apps(&win);
@@ -843,6 +864,9 @@ fn main() {
             settings::set_max_items,
             settings::set_poll_interval,
             settings::set_launch_at_login,
+            settings::set_auto_update,
+            updater::update_status,
+            updater::update_action,
             settings::running_apps,
             settings::add_excluded_app,
             settings::remove_excluded_app,

@@ -52,6 +52,21 @@ Latest version: **0.2.2** (pre-release) · [all releases](https://github.com/kin
 On macOS, allow Klipp in **System Settings → Privacy & Security → Accessibility** the first time,
 so it can paste for you (see [Pasting for you](#pasting-for-you)).
 
+## Updates
+
+From 0.3.0, Klipp updates itself. It checks GitHub a little after it starts and then every few
+hours, downloads a new version, verifies its signature, and installs it:
+
+- **macOS** and the **AppImage**: automatically. Klipp restarts into the new version when you are
+  not using it (the history and Settings are closed). Because Klipp is not signed with an Apple
+  Developer ID, macOS asks again for the Accessibility permission after each update.
+- **.deb**: installing needs your administrator password, so Klipp downloads the update and waits:
+  choose **Install Klipp x.y.z…** in the menu-bar icon or in Settings → General.
+
+Only published releases are offered, never drafts or pre-releases. Turn automatic updates off in
+**Settings → General** (or `auto_update = false` in the config); **Check for Updates…** in the
+menu-bar icon still works then, and asks before installing.
+
 ## Shortcuts
 
 | | macOS | Linux |
@@ -203,6 +218,7 @@ excluded_apps = ["com.apple.keychainaccess"]   # bundle ids (macOS) or window cl
 
 [general]
 launch_at_login = false
+auto_update = true       # check GitHub for new versions and install them
 ```
 
 Unknown keys are errors, so typos are caught instead of silently ignored. Shortcuts need at least

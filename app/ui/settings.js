@@ -505,6 +505,60 @@ $("picker-cancel").addEventListener("click", () => ($("picker").hidden = true));
 $("picker-add").addEventListener("click", () => addApp($("app-id").value));
 $("app-id").addEventListener("keydown", (ev) => ev.key === "Enter" && addApp($("app-id").value));
 
+// --- updates ---------------------------------------------------------------------
+
+const UPDATE_TEXT = {
+  idle: () => "Klipp checks for updates every few hours.",
+  checking: () => "Checking for updates…",
+  upToDate: () => `Klipp ${settings?.version ?? ""} is up to date.`,
+  available: (s) => `Klipp ${s.version} is available.`,
+  downloading: (s) => `Downloading Klipp ${s.version}…${s.percent == null ? "" : ` ${s.percent}%`}`,
+  downloaded: (s) => `Klipp ${s.version} is ready to install. Installing asks for your password.`,
+  installing: (s) => `Installing Klipp ${s.version}…`,
+  installed: (s) => `Klipp ${s.version} is installed. Klipp restarts into it when you are not using it.`,
+  failed: (s) => `The last update did not work: ${s.message}`,
+  unsupported: () => "This copy of Klipp was not installed from a release, so it cannot update itself.",
+};
+const UPDATE_BUTTON = {
+  idle: "Check Now",
+  upToDate: "Check Now",
+  failed: "Try Again",
+  available: "Install and Restart",
+  downloaded: "Install and Restart",
+  installed: "Restart Now",
+};
+
+function renderUpdate(status) {
+  $("update-text").textContent = (UPDATE_TEXT[status.state] ?? UPDATE_TEXT.idle)(status);
+  $("update-text").classList.toggle("error", status.state === "failed");
+  const label = UPDATE_BUTTON[status.state];
+  $("update-action").hidden = !label;
+  if (label) $("update-action").textContent = label;
+  const unsupported = status.state === "unsupported";
+  $("auto-update-row").hidden = unsupported;
+  $("update-mac-note").hidden = unsupported || settings?.platform !== "macos";
+}
+
+async function loadUpdate() {
+  renderUpdate(await invoke("update_status"));
+}
+
+$("update-action").addEventListener("click", () =>
+  invoke("update_action").catch((err) => renderUpdate({ state: "failed", message: String(err) })),
+);
+$("auto-update").addEventListener("change", async (ev) => {
+  const wanted = ev.target.checked;
+  say("general-status", "Saving…");
+  try {
+    ev.target.checked = await invoke("set_auto_update", { enabled: wanted });
+    sayBriefly("general-status", "Saved");
+  } catch (err) {
+    ev.target.checked = !wanted;
+    say("general-status", String(err), true);
+  }
+});
+window.__TAURI__.event.listen("update-status", (ev) => renderUpdate(ev.payload));
+
 // --- about -----------------------------------------------------------------------
 
 $("github").addEventListener("click", () => invoke("open_project_page").catch(() => {}));
@@ -526,6 +580,8 @@ async function load() {
   maxItems.max = settings.maxItemsLimit;
   poll.value = settings.pollIntervalMs;
   $("login").checked = settings.launchAtLogin;
+  $("auto-update").checked = settings.autoUpdate;
+  loadUpdate().catch(() => {});
   renderExcluded();
   $("version").textContent = `Version ${settings.version}`;
   $("config-path").textContent = settings.configPath;

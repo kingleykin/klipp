@@ -32,11 +32,22 @@ impl PrivacySettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GeneralSettings {
     /// Start Klipp when you log in.
     pub launch_at_login: bool,
+    /// Check GitHub for a newer Klipp and install it (on by default).
+    pub auto_update: bool,
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            launch_at_login: false,
+            auto_update: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -264,11 +275,23 @@ mod tests {
         let mut cfg = Config::default();
         cfg.privacy.excluded_apps = vec!["com.apple.keychainaccess".into()];
         cfg.general.launch_at_login = true;
+        cfg.general.auto_update = false;
         cfg.save(&path).unwrap();
         let loaded = Config::load(&path).unwrap();
         assert_eq!(loaded, cfg);
         assert!(loaded.privacy.is_excluded("COM.APPLE.KeychainAccess"));
         assert!(!loaded.privacy.is_excluded("com.apple.Safari"));
+    }
+
+    #[test]
+    fn updates_are_on_unless_turned_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        // A config saved before the setting existed keeps updates on.
+        std::fs::write(&path, "[general]\nlaunch_at_login = true\n").unwrap();
+        assert!(Config::load(&path).unwrap().general.auto_update);
+        std::fs::write(&path, "[general]\nauto_update = false\n").unwrap();
+        assert!(!Config::load(&path).unwrap().general.auto_update);
     }
 
     #[test]

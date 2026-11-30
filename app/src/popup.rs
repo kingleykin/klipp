@@ -197,7 +197,30 @@ fn position_at(app: &AppHandle, win: &WebviewWindow, anchor: Area, size: (f64, f
 /// description for the caller.
 ///
 /// Blocks briefly on the database; call it off the main thread when possible.
+/// Counts a paste as running until dropped (see `AppState::pastes_running`).
+struct PasteRunning(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl PasteRunning {
+    fn new(app: &AppHandle) -> Self {
+        let counter = app.state::<AppState>().pastes_running.clone();
+        counter.fetch_add(1, Ordering::SeqCst);
+        Self(counter)
+    }
+}
+
+impl Drop for PasteRunning {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Whether a paste is still running.
+pub fn pasting(app: &AppHandle) -> bool {
+    app.state::<AppState>().pastes_running.load(Ordering::SeqCst) > 0
+}
+
 pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Result<String, String> {
+    let _running = PasteRunning::new(app);
     let state = app.state::<AppState>();
     let store = state.store.clone().ok_or("history is unavailable")?;
     let entry = {
@@ -294,7 +317,9 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
     // only give the compositor a moment to return focus after the popup hides.
     if !system::focus_trackable() {
         let app = app.clone();
+        let running = PasteRunning::new(&app);
         std::thread::spawn(move || {
+            let _running = running;
             std::thread::sleep(UNTRACKED_FOCUS_DELAY);
             if app.state::<AppState>().paste_generation.load(Ordering::SeqCst) != generation {
                 return;
@@ -310,7 +335,9 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
     };
 
     let app = app.clone();
+    let running = PasteRunning::new(&app);
     std::thread::spawn(move || {
+        let _running = running;
         let current = || app.state::<AppState>().paste_generation.load(Ordering::SeqCst) == generation;
         // Activation is asynchronous (and slow across Spaces): wait until the
         // target is really in front, so ⌘V cannot land in the wrong app.

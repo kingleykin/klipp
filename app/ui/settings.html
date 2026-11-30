@@ -71,6 +71,22 @@
             </div>
           </div>
           <p class="status-line" id="general-status" role="status"></p>
+
+          <h2 class="group-title" id="h-updates">Updates</h2>
+          <div class="group" aria-labelledby="h-updates">
+            <div class="row" id="auto-update-row">
+              <div>
+                <label for="auto-update" class="row-label">Install updates automatically</label>
+                <p class="helper">Klipp checks GitHub every few hours and restarts into a new version when you are not using it.</p>
+              </div>
+              <input id="auto-update" type="checkbox" role="switch" class="switch" />
+            </div>
+            <div class="row">
+              <p class="helper" id="update-text" role="status" aria-live="polite"></p>
+              <button type="button" class="secondary" id="update-action" hidden></button>
+            </div>
+          </div>
+          <p class="helper" id="update-mac-note" hidden>Klipp is not signed with an Apple Developer ID, so after an update macOS asks again for the Accessibility permission.</p>
         </section>
 
         <section data-pane="privacy" aria-labelledby="h-privacy" hidden>

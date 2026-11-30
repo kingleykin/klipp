@@ -8,11 +8,13 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::shortcuts::Action;
+use crate::updater::{self, Status};
 use crate::{AppState, popup};
 
 const SHOW: &str = "show";
 const PAUSE: &str = "pause";
 const SETTINGS: &str = "settings";
+const UPDATE: &str = "update";
 const QUIT: &str = "quit";
 
 /// Whether a menu-bar icon can be created. On Linux the tray library panics (it
@@ -42,6 +44,8 @@ pub fn available() -> Result<(), String> {
 pub struct TrayItems {
     show: MenuItem<Wry>,
     pause: CheckMenuItem<Wry>,
+    /// Absent in a copy that cannot update itself.
+    update: Option<MenuItem<Wry>>,
 }
 
 const SHOW_LABEL: &str = "Show Clipboard History";
@@ -79,18 +83,23 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let settings = MenuItem::with_id(app, SETTINGS, "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, "Quit Klipp", true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show,
-            &pause,
-            &PredefinedMenuItem::separator(app)?,
-            &settings,
-            &PredefinedMenuItem::separator(app)?,
-            &quit,
-        ],
-    )?;
-    app.manage(TrayItems { show, pause });
+    let status = updater::status(app);
+    let update = if status == updater::Status::Unsupported {
+        None
+    } else {
+        let (text, enabled) = update_label(&status);
+        Some(MenuItem::with_id(app, UPDATE, text, enabled, None::<&str>)?)
+    };
+    let separator = PredefinedMenuItem::separator(app)?;
+    let separator2 = PredefinedMenuItem::separator(app)?;
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = vec![&show, &pause, &separator, &settings];
+    if let Some(update) = &update {
+        items.push(update);
+    }
+    items.push(&separator2);
+    items.push(&quit);
+    let menu = Menu::with_items(app, &items)?;
+    app.manage(TrayItems { show, pause, update });
 
     TrayIconBuilder::with_id("klipp")
         .icon_templated(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
@@ -102,6 +111,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 let paused = app.state::<AppState>().paused.load(Ordering::Relaxed);
                 crate::set_paused(app, !paused);
             }
+            UPDATE => updater::act(app),
             SETTINGS => {
                 if let Err(e) = crate::settings::open(app) {
                     log::error!("could not open Settings: {e}");
@@ -130,5 +140,33 @@ pub fn refresh(app: &AppHandle) {
         let _ = items
             .pause
             .set_text(with_hint(app, PAUSE_LABEL, Action::PauseRecording));
+    }
+}
+
+/// The update item's text, and whether it can be clicked.
+fn update_label(status: &Status) -> (String, bool) {
+    match status {
+        Status::Checking => ("Checking for Updates…".into(), false),
+        Status::Downloading { version, .. } => (format!("Downloading Klipp {version}…"), false),
+        Status::Installing { version } => (format!("Installing Klipp {version}…"), false),
+        Status::Available { version } | Status::Downloaded { version } => {
+            (format!("Install Klipp {version}…"), true)
+        }
+        Status::Installed { version } => (format!("Restart to Use Klipp {version}"), true),
+        Status::Unsupported | Status::Idle | Status::UpToDate | Status::Failed { .. } => {
+            ("Check for Updates…".into(), true)
+        }
+    }
+}
+
+/// Follows the update status in the menu.
+pub fn refresh_update(app: &AppHandle, status: &Status) {
+    if let Some(update) = app
+        .try_state::<TrayItems>()
+        .and_then(|items| items.update.clone())
+    {
+        let (text, enabled) = update_label(status);
+        let _ = update.set_text(text);
+        let _ = update.set_enabled(enabled);
     }
 }

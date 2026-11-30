@@ -109,6 +109,7 @@ pub struct SettingsView {
     max_items_limit: usize,
     poll_interval_ms: u64,
     launch_at_login: bool,
+    auto_update: bool,
     excluded_apps: Vec<AppView>,
     config_path: String,
 }
@@ -184,6 +185,7 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settin
             .autolaunch()
             .is_enabled()
             .unwrap_or(config.general.launch_at_login),
+        auto_update: config.general.auto_update,
         excluded_apps: config
             .privacy
             .excluded_apps
@@ -377,6 +379,16 @@ pub fn set_launch_at_login(
         return Err(e);
     }
     Ok(actual)
+}
+
+#[tauri::command]
+pub fn set_auto_update(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<bool, String> {
+    update(&state, |c| c.general.auto_update = enabled)?;
+    // Turning updates on checks right away instead of hours later.
+    if enabled {
+        crate::updater::check_now(&app);
+    }
+    Ok(enabled)
 }
 
 #[tauri::command]
