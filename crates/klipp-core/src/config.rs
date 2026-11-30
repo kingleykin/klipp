@@ -13,6 +13,30 @@ use crate::{Error, Result, fsutil};
 pub struct Config {
     pub hotkeys: Hotkeys,
     pub history: HistorySettings,
+    pub privacy: PrivacySettings,
+    pub general: GeneralSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct PrivacySettings {
+    /// Apps whose copies are never recorded, by bundle identifier (macOS), e.g.
+    /// "com.apple.keychainaccess". Content password managers mark as concealed
+    /// is always skipped, listed or not.
+    pub excluded_apps: Vec<String>,
+}
+
+impl PrivacySettings {
+    pub fn is_excluded(&self, app_id: &str) -> bool {
+        self.excluded_apps.iter().any(|a| a.eq_ignore_ascii_case(app_id))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct GeneralSettings {
+    /// Start Klipp when you log in.
+    pub launch_at_login: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -227,6 +251,20 @@ mod tests {
         assert_eq!(cfg.validate().len(), 2);
         assert_eq!(cfg.history_problems().len(), 1);
         assert_eq!(cfg.hotkey_problems().len(), 1);
+    }
+
+    #[test]
+    fn privacy_and_general_sections_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let mut cfg = Config::default();
+        cfg.privacy.excluded_apps = vec!["com.apple.keychainaccess".into()];
+        cfg.general.launch_at_login = true;
+        cfg.save(&path).unwrap();
+        let loaded = Config::load(&path).unwrap();
+        assert_eq!(loaded, cfg);
+        assert!(loaded.privacy.is_excluded("COM.APPLE.KeychainAccess"));
+        assert!(!loaded.privacy.is_excluded("com.apple.Safari"));
     }
 
     #[test]

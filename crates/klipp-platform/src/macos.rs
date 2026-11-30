@@ -2,6 +2,16 @@ use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
 use objc2_foundation::NSString;
 
+/// Larger formatting or images are not read at all (the plain text still is).
+const MAX_FORMATTED_BYTES: usize = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+
+/// The pasteboard's data for `uti`, unless it is missing or larger than `max`.
+fn read_data(pb: &NSPasteboard, uti: &str, max: usize) -> Option<Vec<u8>> {
+    let data = pb.dataForType(&NSString::from_str(uti))?;
+    (data.length() <= max).then(|| data.to_vec())
+}
+
 use crate::{Captured, ClipboardSource, Result};
 
 /// Pasteboard types that password managers and similar apps add to say "do not
@@ -40,19 +50,32 @@ impl ClipboardSource for Pasteboard {
                 return Ok(None);
             }
 
-            let sensitive = pb.types().is_some_and(|types| {
-                types.iter().any(|t| {
-                    let t: &NSString = &t;
-                    SENSITIVE_TYPES.contains(&t.to_string().as_str())
-                })
-            });
-            let captured = if sensitive {
+            let types: Vec<String> = pb
+                .types()
+                .map(|types| types.iter().map(|t| t.to_string()).collect())
+                .unwrap_or_default();
+            let has = |name: &str| types.iter().any(|t| t == name);
+            let captured = if types.iter().any(|t| SENSITIVE_TYPES.contains(&t.as_str())) {
                 Captured::Sensitive
-            } else {
-                match unsafe { pb.stringForType(NSPasteboardTypeString) } {
-                    Some(s) => Captured::Text(s.to_string()),
-                    None => Captured::Unsupported,
+            } else if has("public.file-url") {
+                // Copied files: pasting their names back would not paste the files.
+                Captured::Unsupported
+            } else if let Some(text) = unsafe { pb.stringForType(NSPasteboardTypeString) } {
+                let text = text.to_string();
+                let html = read_data(&pb, "public.html", MAX_FORMATTED_BYTES)
+                    .and_then(|bytes| String::from_utf8(bytes).ok());
+                let rtf = read_data(&pb, "public.rtf", MAX_FORMATTED_BYTES);
+                if html.is_some() || rtf.is_some() {
+                    Captured::Formatted { text, html, rtf }
+                } else {
+                    Captured::Text(text)
                 }
+            } else if let Some(image) = read_data(&pb, "public.png", MAX_IMAGE_BYTES)
+                .or_else(|| read_data(&pb, "public.tiff", MAX_IMAGE_BYTES))
+            {
+                Captured::Image(image)
+            } else {
+                Captured::Unsupported
             };
 
             // The checks above are separate calls. If someone wrote to the pasteboard

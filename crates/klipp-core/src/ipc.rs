@@ -24,6 +24,8 @@ pub enum Request {
     },
     /// One-line summary of the app's state.
     Status,
+    /// Open the Settings window.
+    Settings,
 }
 
 impl Request {
@@ -35,6 +37,7 @@ impl Request {
             "show" => Request::Show,
             "hide" => Request::Hide,
             "status" => Request::Status,
+            "settings" => Request::Settings,
             "paste" => {
                 let mut id = None;
                 let mut press = false;
@@ -65,6 +68,7 @@ impl fmt::Display for Request {
             Request::Show => f.write_str("show"),
             Request::Hide => f.write_str("hide"),
             Request::Status => f.write_str("status"),
+            Request::Settings => f.write_str("settings"),
             Request::Paste { id, press } => {
                 f.write_str("paste")?;
                 if let Some(id) = id {
@@ -106,6 +110,7 @@ mod tests {
             Request::Show,
             Request::Hide,
             Request::Status,
+            Request::Settings,
             Request::Paste {
                 id: Some(42),
                 press: false,

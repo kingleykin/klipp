@@ -45,12 +45,30 @@
           <p class="state-sub"></p>
         </div>
         <p id="error" class="state error" role="alert" hidden></p>
+        <section id="preview" class="content-preview" aria-labelledby="preview-title" tabindex="0" hidden>
+          <header class="preview-header">
+            <div class="preview-heading">
+              <h2 id="preview-title">Text preview</h2>
+              <button id="preview-mono" class="preview-tool" type="button" aria-pressed="false"
+                      aria-label="Use monospace font" title="Use monospace font">Aa</button>
+              <button id="preview-zoom" class="preview-tool" type="button" data-mode="fit" hidden>100%</button>
+            </div>
+            <div id="preview-meta" class="preview-meta"></div>
+          </header>
+          <div id="preview-content" class="preview-content"></div>
+        </section>
+        <div id="toast" class="toast" hidden>
+          <span id="toast-text"></span>
+          <button id="toast-undo" type="button">Undo</button>
+          <kbd aria-hidden="true">⌘Z</kbd>
+        </div>
       </main>
       <footer>
         <div id="footer-normal" class="footer-row">
           <span id="hints" class="hints" aria-hidden="true"></span>
           <button id="clear" type="button">Clear…</button>
         </div>
+        <div id="hints-extra" class="footer-row hints" aria-hidden="true" hidden></div>
         <div id="confirm-clear" class="footer-row confirm" role="group" aria-labelledby="confirm-text" hidden>
           <span id="confirm-text" class="confirm-text"></span>
           <button id="confirm-cancel" type="button">Cancel</button>

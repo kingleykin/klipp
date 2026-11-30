@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 
 use klipp_core::config::Hotkeys;
 use klipp_core::hotkey::{Hotkey, Platform};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 use crate::{AppState, popup};
@@ -19,7 +19,24 @@ pub enum Action {
 }
 
 impl Action {
-    fn from_config_name(name: &str) -> Option<Action> {
+    pub const ALL: [Action; 4] = [
+        Action::ToggleHistory,
+        Action::PasteLast,
+        Action::PauseRecording,
+        Action::ClearHistory,
+    ];
+
+    /// The key of this action in `[hotkeys]`.
+    pub fn config_name(self) -> &'static str {
+        match self {
+            Action::ToggleHistory => "toggle_history",
+            Action::PasteLast => "paste_plain_last",
+            Action::PauseRecording => "pause_recording",
+            Action::ClearHistory => "clear_history",
+        }
+    }
+
+    pub fn from_config_name(name: &str) -> Option<Action> {
         Some(match name {
             "toggle_history" => Action::ToggleHistory,
             "paste_plain_last" => Action::PasteLast,
@@ -103,6 +120,39 @@ pub fn register_all(app: &AppHandle, hotkeys: &Hotkeys) -> (Vec<Registered>, Vec
     (registered, problems)
 }
 
+/// Replaces every registered shortcut with `hotkeys`. On any problem nothing of
+/// the new set stays registered and the problems are returned; the caller
+/// re-applies the previous set.
+pub fn apply(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), Vec<String>> {
+    let _ = app.global_shortcut().unregister_all();
+    let (registered, problems) = register_all(app, hotkeys);
+    if !problems.is_empty() {
+        let _ = app.global_shortcut().unregister_all();
+        return Err(problems);
+    }
+    if let Ok(mut list) = app.state::<AppState>().shortcuts.lock() {
+        *list = registered;
+    }
+    Ok(())
+}
+
+/// Turns Klipp's shortcuts off while the user records a new one in Settings, so
+/// pressing the current ⌘⇧V records it instead of opening the popup.
+pub fn suspend(app: &AppHandle) {
+    let _ = app.global_shortcut().unregister_all();
+}
+
+/// Turns them back on from the settings in effect.
+pub fn resume(app: &AppHandle) {
+    let hotkeys = match app.state::<AppState>().config.read() {
+        Ok(c) => c.hotkeys.clone(),
+        Err(_) => return,
+    };
+    if let Err(problems) = apply(app, &hotkeys) {
+        log::warn!("shortcuts: {}", problems.join("; "));
+    }
+}
+
 /// Called by the plugin for every press and release of a registered shortcut.
 pub fn handle(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     if event.state != ShortcutState::Pressed {
@@ -121,15 +171,16 @@ pub fn handle(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         Action::PasteLast => {
             let app = app.clone();
             std::thread::spawn(move || {
-                if let Err(e) = popup::paste(&app, None, true) {
+                if let Err(e) = popup::paste(&app, None, true, false) {
                     log::warn!("paste newest entry: {e}");
                 }
             });
         }
         Action::PauseRecording => crate::set_paused(app, !state.paused.load(Ordering::Relaxed)),
+        // Never clear without asking: open the popup's confirmation instead.
         Action::ClearHistory => {
-            let app = app.clone();
-            std::thread::spawn(move || crate::clear_unpinned(&app));
+            popup::show(app);
+            let _ = app.emit_to(popup::LABEL, "confirm-clear", ());
         }
     }
 }

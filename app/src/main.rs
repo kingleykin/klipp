@@ -12,6 +12,7 @@ mod ipc_server;
 mod macos;
 mod placement;
 mod popup;
+mod settings;
 mod shortcuts;
 mod single_instance;
 mod tray;
@@ -21,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use klipp_core::store::InsertOutcome;
-use klipp_core::{Config, EntrySummary, Store, paths};
+use klipp_core::{Clip, Config, EntryKind, EntrySummary, Source, Store, paths};
 use klipp_platform::{AppRef, Captured, system};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
@@ -51,7 +52,16 @@ pub struct AppState {
     needs_accessibility: AtomicBool,
     /// Bumped by every paste request; a pending ⌘V only fires if it is still the latest.
     paste_generation: std::sync::atomic::AtomicU64,
+    /// The settings in effect; the Settings window updates them while Klipp runs.
+    config: Arc<std::sync::RwLock<Config>>,
+    /// False when config.toml could not be read: Settings must not overwrite it.
+    config_writable: bool,
+    /// Recently deleted entries, newest last, for Undo.
+    undo: Mutex<Vec<(klipp_core::Snapshot, std::time::Instant)>>,
 }
+
+/// How long a deleted entry can be brought back.
+const UNDO_WINDOW: Duration = Duration::from_secs(5);
 
 impl AppState {
     /// Runs `f` on the store in a blocking worker thread, so a busy database never
@@ -100,6 +110,11 @@ struct Status {
 #[serde(rename_all = "camelCase")]
 struct EntryView {
     id: i64,
+    kind: &'static str,
+    has_formatting: bool,
+    image_width: Option<u32>,
+    image_height: Option<u32>,
+    source_name: Option<String>,
     preview: String,
     truncated: bool,
     char_count: usize,
@@ -111,6 +126,14 @@ impl From<EntrySummary> for EntryView {
     fn from(e: EntrySummary) -> Self {
         EntryView {
             id: e.id,
+            kind: match e.kind {
+                EntryKind::Text => "text",
+                EntryKind::Image => "image",
+            },
+            has_formatting: e.has_formatting,
+            image_width: e.image_size.map(|s| s.0),
+            image_height: e.image_size.map(|s| s.1),
+            source_name: e.source_name.clone(),
             truncated: e.is_truncated(),
             char_count: e.char_count,
             pinned: e.pinned,
@@ -131,22 +154,6 @@ pub(crate) fn set_paused(app: &AppHandle, paused: bool) {
     tray::sync_pause(app, paused);
     let _ = app.emit(STATUS_CHANGED, ());
     log::info!("recording {}", if paused { "paused" } else { "resumed" });
-}
-
-pub(crate) fn clear_unpinned(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    let Some(store) = state.store.clone() else { return };
-    let result = store
-        .lock()
-        .map_err(|_| "lock poisoned".to_string())
-        .and_then(|mut s| s.clear(true).map_err(|e| e.to_string()));
-    match result {
-        Ok(n) => {
-            log::info!("cleared {n} unpinned entries");
-            notify(app);
-        }
-        Err(e) => log::error!("could not clear history: {e}"),
-    }
 }
 
 // --- commands for the popup ---------------------------------------------------
@@ -212,11 +219,44 @@ async fn set_pinned(
     Ok(changed)
 }
 
+/// Deletes an entry for good, keeping a copy in memory for a few seconds so that
+/// Undo can put it back.
 #[tauri::command]
 async fn delete_entry(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<bool, String> {
-    let deleted = state.with_store(move |s| s.delete(id)).await?;
+    let snapshot = state
+        .with_store(move |s| {
+            let snap = s.snapshot(id)?;
+            if snap.is_some() {
+                s.delete(id)?;
+            }
+            Ok(snap)
+        })
+        .await?;
+    let deleted = snapshot.is_some();
+    if let (Some(snap), Ok(mut undo)) = (snapshot, state.undo.lock()) {
+        undo.retain(|(_, at)| at.elapsed() < UNDO_WINDOW);
+        undo.push((snap, std::time::Instant::now()));
+    }
     notify(&app);
     Ok(deleted)
+}
+
+/// Restores the most recently deleted entry if it was deleted less than
+/// `UNDO_WINDOW` ago. Returns its id.
+#[tauri::command]
+async fn undo_delete(app: AppHandle, state: State<'_, AppState>) -> Result<i64, String> {
+    let snap = {
+        let mut undo = state.undo.lock().map_err(|_| "undo unavailable")?;
+        undo.retain(|(_, at)| at.elapsed() < UNDO_WINDOW);
+        undo.pop().map(|(s, _)| s).ok_or("Nothing to undo.")?
+    };
+    let id = snap.entry.id;
+    let restored = state.with_store(move |s| s.restore(&snap)).await?;
+    if !restored {
+        return Err("Couldn't restore: it was copied again meanwhile.".into());
+    }
+    notify(&app);
+    Ok(id)
 }
 
 #[tauri::command]
@@ -233,10 +273,89 @@ async fn clear_history(
 /// Copies entry `id` and, with `auto_paste`, pastes it into the app that was in
 /// front before the popup opened. Returns "copied …" or "pasting …".
 #[tauri::command]
-async fn paste_entry(app: AppHandle, id: i64, auto_paste: bool) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || popup::paste(&app, Some(id), auto_paste))
+async fn paste_entry(
+    app: AppHandle,
+    id: i64,
+    auto_paste: bool,
+    plain: Option<bool>,
+) -> Result<String, String> {
+    let plain = plain.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || popup::paste(&app, Some(id), auto_paste, plain))
         .await
         .map_err(|e| e.to_string())?
+}
+
+fn png_data_url(png: &[u8]) -> String {
+    use base64::Engine;
+    format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    )
+}
+
+/// Thumbnail of an image entry as a `data:` URL.
+#[tauri::command]
+async fn entry_thumbnail(state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
+    let png = state.with_store(move |s| s.image_thumbnail(id)).await?;
+    Ok(png.map(|p| png_data_url(&p)))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewView {
+    id: i64,
+    kind: &'static str,
+    text: String,
+    truncated: bool,
+    char_count: usize,
+    has_formatting: bool,
+    image: Option<String>,
+    image_width: Option<u32>,
+    image_height: Option<u32>,
+    source_name: Option<String>,
+    created_at: i64,
+}
+
+/// Characters of an entry shown in the preview (the whole text is pasted).
+const PREVIEW_MAX_CHARS: usize = 100_000;
+/// Larger images are previewed with their thumbnail.
+const PREVIEW_MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+
+/// The full content of an entry, for the preview.
+#[tauri::command]
+async fn entry_preview(state: State<'_, AppState>, id: i64) -> Result<PreviewView, String> {
+    let (entry, png) = state
+        .with_store(move |s| {
+            let entry = s.get(id)?;
+            let png = match entry.as_ref().map(|e| e.kind) {
+                Some(EntryKind::Image) => match s.image_png(id)? {
+                    Some(p) if p.len() <= PREVIEW_MAX_IMAGE_BYTES => Some(p),
+                    _ => s.image_thumbnail(id)?,
+                },
+                _ => None,
+            };
+            Ok((entry, png))
+        })
+        .await?;
+    let e = entry.ok_or_else(|| format!("no entry #{id}"))?;
+    let char_count = e.content.chars().count();
+    Ok(PreviewView {
+        id: e.id,
+        kind: if e.kind == EntryKind::Image {
+            "image"
+        } else {
+            "text"
+        },
+        truncated: char_count > PREVIEW_MAX_CHARS,
+        text: e.content.chars().take(PREVIEW_MAX_CHARS).collect(),
+        char_count,
+        has_formatting: e.has_formatting(),
+        image: png.map(|p| png_data_url(&p)),
+        image_width: e.image_size.map(|s| s.0),
+        image_height: e.image_size.map(|s| s.1),
+        source_name: e.source.map(|s| s.name),
+        created_at: e.created_at,
+    })
 }
 
 /// Sets the popup height to fit its content (the width is fixed).
@@ -266,13 +385,15 @@ fn open_accessibility_settings() -> Result<(), String> {
 // --- background recording -----------------------------------------------------
 
 /// Starts the background thread that records the clipboard into `store`.
-fn spawn_watcher(app: AppHandle, store: SharedStore, config: &Config) -> Result<(), String> {
+fn spawn_watcher(app: AppHandle, store: SharedStore, interval: Duration) -> Result<(), String> {
     let source = klipp_platform::system_clipboard().map_err(|e| e.to_string())?;
-    let interval = Duration::from_millis(config.history.poll_interval_ms);
-    let max_items = config.history.max_items;
     let state = app.state::<AppState>();
     let stop = state.stop_watcher.clone();
     let paused = state.paused.clone();
+    let config = state.config.clone();
+    // Klipp itself is never the source: its own popup may be in front, and the
+    // entries it writes back come from the history anyway.
+    let own_id = app.config().identifier.clone();
 
     std::thread::Builder::new()
         .name("klipp-watcher".into())
@@ -281,16 +402,40 @@ fn spawn_watcher(app: AppHandle, store: SharedStore, config: &Config) -> Result<
                 if paused.load(Ordering::Relaxed) {
                     return;
                 }
-                let text = match captured {
-                    Captured::Text(text) => text,
+                // Read live, so changes from the Settings window apply at once.
+                let (max_items, privacy) = match config.read() {
+                    Ok(c) => (c.history.max_items, c.privacy.clone()),
+                    Err(_) => return,
+                };
+                let from = system::frontmost_app_info().filter(|a| a.id.as_deref() != Some(own_id.as_str()));
+                if let Some(id) = from.as_ref().and_then(|a| a.id.as_deref())
+                    && privacy.is_excluded(id)
+                {
+                    log::debug!("ignored a copy from excluded app {id}");
+                    return;
+                }
+                let clip = match captured {
+                    Captured::Text(text) => Clip::plain(text),
+                    Captured::Formatted { text, html, rtf } => Clip::Text { text, html, rtf },
+                    Captured::Image(bytes) => match klipp_core::imaging::prepare(&bytes) {
+                        Ok(image) => Clip::Image(image),
+                        Err(e) => {
+                            log::info!("image not recorded: {e}");
+                            return;
+                        }
+                    },
                     Captured::Sensitive => {
                         log::debug!("ignored concealed clipboard content");
                         return;
                     }
                     Captured::Unsupported => return,
                 };
+                let source = from.map(|a| Source {
+                    name: a.name,
+                    id: a.id,
+                });
                 let outcome = match store.lock() {
-                    Ok(mut s) => s.insert_text(&text, max_items),
+                    Ok(mut s) => s.insert(&clip, source.as_ref(), max_items),
                     Err(_) => {
                         log::error!("history store lock is poisoned; clipboard entry dropped");
                         return;
@@ -310,19 +455,19 @@ fn spawn_watcher(app: AppHandle, store: SharedStore, config: &Config) -> Result<
 /// Loads the config. The second value is `false` when history must not be
 /// recorded, because recording with fallback settings could prune entries the
 /// user meant to keep. Shortcuts fall back to the defaults, which is harmless.
-fn load_config(problems: &mut Vec<String>) -> (Config, bool) {
+fn load_config(problems: &mut Vec<String>) -> (Config, bool, bool) {
     let path = match paths::config_file() {
         Ok(p) => p,
         Err(e) => {
             problems.push(e.to_string());
-            return (Config::default(), false);
+            return (Config::default(), false, false);
         }
     };
     let config = match Config::load(&path) {
         Ok(c) => c,
         Err(e) => {
             problems.push(format!("{e}. Recording is paused until the file is fixed."));
-            return (Config::default(), false);
+            return (Config::default(), false, false);
         }
     };
     let history = config.history_problems();
@@ -330,10 +475,10 @@ fn load_config(problems: &mut Vec<String>) -> (Config, bool) {
         problems.push(format!("{}: {p}", path.display()));
     }
     if history.is_empty() {
-        (config, true)
+        (config, true, true)
     } else {
         problems.push("Recording is paused until [history] is fixed.".into());
-        (config, false)
+        (config, false, true)
     }
 }
 
@@ -360,7 +505,7 @@ fn main() {
     };
 
     let mut problems = Vec::new();
-    let (config, may_record) = load_config(&mut problems);
+    let (config, may_record, config_writable) = load_config(&mut problems);
     let store = match paths::database_file().and_then(|p| Store::open(&p)) {
         Ok(s) => Some(Arc::new(Mutex::new(s))),
         Err(e) => {
@@ -383,12 +528,19 @@ fn main() {
         shortcuts: Mutex::new(Vec::new()),
         needs_accessibility: AtomicBool::new(false),
         paste_generation: std::sync::atomic::AtomicU64::new(0),
+        config: Arc::new(std::sync::RwLock::new(config.clone())),
+        config_writable,
+        undo: Mutex::new(Vec::new()),
     };
 
     // State is managed before `setup`, because the window (and its first
     // `invoke`) can exist before `setup` runs.
     let result = tauri::Builder::default()
         .manage(state)
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(shortcuts::handle)
@@ -413,7 +565,8 @@ fn main() {
             }
 
             if let (true, Some(store)) = (may_record, store) {
-                match spawn_watcher(handle.clone(), store, &config) {
+                let interval = Duration::from_millis(config.history.poll_interval_ms);
+                match spawn_watcher(handle.clone(), store, interval) {
                     Ok(()) => state.recording.store(true, Ordering::Relaxed),
                     Err(e) => new_problems.push(e),
                 }
@@ -446,6 +599,13 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == settings::LABEL {
+                // Recording a shortcut suspends them; never leave them off.
+                if matches!(event, WindowEvent::Destroyed | WindowEvent::Focused(false)) {
+                    shortcuts::resume(window.app_handle());
+                }
+                return;
+            }
             if window.label() != popup::LABEL {
                 return;
             }
@@ -466,8 +626,25 @@ fn main() {
             count_unpinned,
             set_pinned,
             delete_entry,
+            undo_delete,
+            settings::get_settings,
+            settings::set_shortcut,
+            settings::restore_default_shortcuts,
+            settings::suspend_shortcuts,
+            settings::count_over_limit,
+            settings::set_max_items,
+            settings::set_poll_interval,
+            settings::set_launch_at_login,
+            settings::running_apps,
+            settings::add_excluded_app,
+            settings::remove_excluded_app,
+            settings::reveal_config,
+            settings::open_settings,
+            settings::open_project_page,
             clear_history,
             paste_entry,
+            entry_thumbnail,
+            entry_preview,
             fit_popup,
             set_recording_paused,
             hide_popup,

@@ -1,7 +1,9 @@
 //! Clipboard history stored in SQLite.
 //!
 //! Entries are de-duplicated by content hash: copying something that is already in
-//! the history moves it back to the top instead of adding a second copy.
+//! the history moves it back to the top instead of adding a second copy. Text keeps
+//! the formatting it was copied with (HTML/RTF) for pasting it back as it was;
+//! images are stored as PNG with a thumbnail.
 //!
 //! Clipboard history can hold secrets, so the database is created readable by its
 //! owner only, and deleted rows are overwritten (`secure_delete`) and flushed out of
@@ -14,29 +16,35 @@ use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
+use crate::imaging::PreparedImage;
 use crate::{Error, Result, fsutil};
 
 /// Text larger than this is not recorded (it is almost never something you want to
 /// re-paste from history, and it would bloat the database).
 pub const MAX_TEXT_BYTES: usize = 1024 * 1024;
+/// Formatting (HTML or RTF) larger than this is dropped; the plain text is kept.
+pub const MAX_FORMATTED_BYTES: usize = 2 * 1024 * 1024;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
     Text,
+    Image,
 }
 
 impl EntryKind {
     fn as_str(self) -> &'static str {
         match self {
             EntryKind::Text => "text",
+            EntryKind::Image => "image",
         }
     }
 
     fn from_db(s: &str) -> rusqlite::Result<EntryKind> {
         match s {
             "text" => Ok(EntryKind::Text),
+            "image" => Ok(EntryKind::Image),
             other => Err(rusqlite::Error::FromSqlConversionFailure(
                 0,
                 rusqlite::types::Type::Text,
@@ -46,18 +54,62 @@ impl EntryKind {
     }
 }
 
+/// The app something was copied from.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Source {
+    /// Display name, e.g. "Safari".
+    pub name: String,
+    /// Bundle identifier (macOS) or similar, e.g. "com.apple.Safari".
+    pub id: Option<String>,
+}
+
+/// Something copied, ready to store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Clip {
+    Text {
+        text: String,
+        /// The same text as HTML, if the app offered it.
+        html: Option<String>,
+        /// The same text as RTF, if the app offered it.
+        rtf: Option<Vec<u8>>,
+    },
+    Image(PreparedImage),
+}
+
+impl Clip {
+    pub fn plain(text: impl Into<String>) -> Clip {
+        Clip::Text {
+            text: text.into(),
+            html: None,
+            rtf: None,
+        }
+    }
+}
+
 /// A full history entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub id: i64,
     pub kind: EntryKind,
+    /// The plain text (empty for images).
     pub content: String,
+    pub html: Option<String>,
+    pub rtf: Option<Vec<u8>>,
+    /// Pixel size of an image entry.
+    pub image_size: Option<(u32, u32)>,
+    pub source: Option<Source>,
     pub pinned: bool,
     /// Unix time in milliseconds.
     pub created_at: i64,
     /// Unix time in milliseconds, strictly increasing across the table so that
     /// ordering by it is always well-defined.
     pub last_used_at: i64,
+}
+
+impl Entry {
+    pub fn has_formatting(&self) -> bool {
+        self.html.is_some() || self.rtf.is_some()
+    }
 }
 
 /// What a list view needs: the start of the content, never the whole thing.
@@ -69,6 +121,9 @@ pub struct EntrySummary {
     pub preview: String,
     /// Length of the full content in characters.
     pub char_count: usize,
+    pub has_formatting: bool,
+    pub image_size: Option<(u32, u32)>,
+    pub source_name: Option<String>,
     pub pinned: bool,
     pub created_at: i64,
     pub last_used_at: i64,
@@ -94,6 +149,18 @@ pub struct Store {
     conn: Connection,
 }
 
+/// Everything needed to put a deleted entry back exactly as it was (same id, pin,
+/// position, formatting and image). Kept in memory only, for "Undo".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    pub entry: Entry,
+    hash: String,
+    byte_size: i64,
+    char_count: i64,
+    png: Option<Vec<u8>>,
+    thumbnail: Option<Vec<u8>>,
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -101,20 +168,34 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn content_hash(kind: EntryKind, content: &str) -> String {
+fn content_hash(kind: EntryKind, content: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(kind.as_str().as_bytes());
     h.update([0u8]);
-    h.update(content.as_bytes());
+    h.update(content);
     hex::encode(h.finalize())
+}
+
+fn image_size(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<(u32, u32)>> {
+    let w: Option<i64> = row.get("width")?;
+    let h: Option<i64> = row.get("height")?;
+    Ok(w.zip(h).map(|(w, h)| (w.max(0) as u32, h.max(0) as u32)))
 }
 
 fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
     let kind: String = row.get("kind")?;
+    let source_name: Option<String> = row.get("source_name")?;
     Ok(Entry {
         id: row.get("id")?,
         kind: EntryKind::from_db(&kind)?,
         content: row.get("content")?,
+        html: row.get("html")?,
+        rtf: row.get("rtf")?,
+        image_size: image_size(row)?,
+        source: source_name.map(|name| Source {
+            name,
+            id: row.get("source_id").ok().flatten(),
+        }),
         pinned: row.get("pinned")?,
         created_at: row.get("created_at")?,
         last_used_at: row.get("last_used_at")?,
@@ -129,15 +210,20 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<EntrySummary> {
         kind: EntryKind::from_db(&kind)?,
         preview: row.get("preview")?,
         char_count: char_count.max(0) as usize,
+        has_formatting: row.get("has_formatting")?,
+        image_size: image_size(row)?,
+        source_name: row.get("source_name")?,
         pinned: row.get("pinned")?,
         created_at: row.get("created_at")?,
         last_used_at: row.get("last_used_at")?,
     })
 }
 
-const ENTRY_COLUMNS: &str = "id, kind, content, pinned, created_at, last_used_at";
+const ENTRY_COLUMNS: &str =
+    "id, kind, content, html, rtf, width, height, source_name, source_id, pinned, created_at, last_used_at";
 const SUMMARY_COLUMNS: &str = "id, kind, klipp_preview(content, :preview_chars) AS preview, \
-     char_count, pinned, created_at, last_used_at";
+     char_count, (html IS NOT NULL OR rtf IS NOT NULL) AS has_formatting, width, height, \
+     source_name, pinned, created_at, last_used_at";
 const ORDER: &str = "ORDER BY pinned DESC, last_used_at DESC, id DESC";
 
 /// `klipp_preview(text, n)`: the first `n` characters of `text`. Unlike SQLite's
@@ -198,6 +284,8 @@ impl Store {
         // transactions start IMMEDIATE so that this timeout actually applies.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "secure_delete", "ON")?;
+        // Image data lives in its own table and goes with its entry.
+        conn.pragma_update(None, "foreign_keys", "ON")?;
         register_functions(&conn)?;
         let mut store = Store { conn };
         store.migrate()?;
@@ -242,6 +330,21 @@ impl Store {
                 CREATE INDEX IF NOT EXISTS entries_last_used ON entries (last_used_at);",
             )?;
         }
+        if version < 2 {
+            tx.execute_batch(
+                "ALTER TABLE entries ADD COLUMN html TEXT;
+                ALTER TABLE entries ADD COLUMN rtf BLOB;
+                ALTER TABLE entries ADD COLUMN width INTEGER;
+                ALTER TABLE entries ADD COLUMN height INTEGER;
+                ALTER TABLE entries ADD COLUMN source_name TEXT;
+                ALTER TABLE entries ADD COLUMN source_id TEXT;
+                CREATE TABLE IF NOT EXISTS images (
+                    entry_id  INTEGER PRIMARY KEY REFERENCES entries (id) ON DELETE CASCADE,
+                    png       BLOB NOT NULL,
+                    thumbnail BLOB NOT NULL
+                );",
+            )?;
+        }
         if version < SCHEMA_VERSION {
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
@@ -257,13 +360,39 @@ impl Store {
         Ok(now_ms().max(max + 1))
     }
 
-    /// Records copied text, then trims the history to `max_items` unpinned entries.
+    /// Records copied plain text. See [`Store::insert`].
     pub fn insert_text(&mut self, text: &str, max_items: usize) -> Result<InsertOutcome> {
-        if text.trim().is_empty() || text.len() > MAX_TEXT_BYTES {
-            return Ok(InsertOutcome::Skipped);
-        }
-        let kind = EntryKind::Text;
-        let hash = content_hash(kind, text);
+        self.insert(&Clip::plain(text), None, max_items)
+    }
+
+    /// Records a copied clip, then trims the history to `max_items` unpinned entries.
+    /// Copying something already in the history moves it to the top and updates
+    /// its formatting and source to the latest copy.
+    pub fn insert(
+        &mut self,
+        clip: &Clip,
+        source: Option<&Source>,
+        max_items: usize,
+    ) -> Result<InsertOutcome> {
+        let (kind, text, html, rtf, image) = match clip {
+            Clip::Text { text, html, rtf } => {
+                if text.trim().is_empty() || text.len() > MAX_TEXT_BYTES {
+                    return Ok(InsertOutcome::Skipped);
+                }
+                let html = html.as_deref().filter(|h| h.len() <= MAX_FORMATTED_BYTES);
+                let rtf = rtf.as_deref().filter(|r| r.len() <= MAX_FORMATTED_BYTES);
+                (EntryKind::Text, text.as_str(), html, rtf, None)
+            }
+            Clip::Image(img) => (EntryKind::Image, "", None, None, Some(img)),
+        };
+        let hash = match image {
+            Some(img) => content_hash(kind, &img.png),
+            None => content_hash(kind, text.as_bytes()),
+        };
+        let (width, height) = image.map_or((None, None), |i| (Some(i.width), Some(i.height)));
+        let byte_size = image.map_or(text.len(), |i| i.png.len());
+        let source_name = source.map(|s| s.name.as_str());
+        let source_id = source.and_then(|s| s.id.as_deref());
 
         let tx = self
             .conn
@@ -275,25 +404,41 @@ impl Store {
         let outcome = match existing {
             Some(id) => {
                 tx.execute(
-                    "UPDATE entries SET last_used_at = ?1 WHERE id = ?2",
-                    params![stamp, id],
+                    "UPDATE entries SET last_used_at = ?1, html = ?2, rtf = ?3,
+                         source_name = COALESCE(?4, source_name), source_id = COALESCE(?5, source_id)
+                     WHERE id = ?6",
+                    params![stamp, html, rtf, source_name, source_id, id],
                 )?;
                 InsertOutcome::Bumped(id)
             }
             None => {
                 tx.execute(
-                    "INSERT INTO entries (kind, content, hash, byte_size, char_count, created_at, last_used_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+                    "INSERT INTO entries (kind, content, hash, byte_size, char_count, html, rtf,
+                         width, height, source_name, source_id, created_at, last_used_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
                     params![
                         kind.as_str(),
                         text,
                         hash,
-                        text.len() as i64,
+                        byte_size as i64,
                         text.chars().count() as i64,
+                        html,
+                        rtf,
+                        width,
+                        height,
+                        source_name,
+                        source_id,
                         stamp
                     ],
                 )?;
-                InsertOutcome::Added(tx.last_insert_rowid())
+                let id = tx.last_insert_rowid();
+                if let Some(img) = image {
+                    tx.execute(
+                        "INSERT INTO images (entry_id, png, thumbnail) VALUES (?1, ?2, ?3)",
+                        params![id, img.png, img.thumbnail_png],
+                    )?;
+                }
+                InsertOutcome::Added(id)
             }
         };
         let pruned = Self::prune_in(&tx, max_items)?;
@@ -334,7 +479,8 @@ impl Store {
             Some(q) => {
                 let mut stmt = self.conn.prepare(&format!(
                     "SELECT {SUMMARY_COLUMNS} FROM entries
-                     WHERE klipp_contains(content, :needle) {ORDER} LIMIT :limit"
+                     WHERE klipp_contains(content, :needle) OR klipp_contains(COALESCE(source_name, ''), :needle)
+                     {ORDER} LIMIT :limit"
                 ))?;
                 stmt.query_map(
                     rusqlite::named_params! {
@@ -368,6 +514,24 @@ impl Store {
                 [id],
                 row_to_entry,
             )
+            .optional()?)
+    }
+
+    /// The full PNG of an image entry.
+    pub fn image_png(&self, id: i64) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row("SELECT png FROM images WHERE entry_id = ?1", [id], |r| r.get(0))
+            .optional()?)
+    }
+
+    /// The thumbnail PNG of an image entry.
+    pub fn image_thumbnail(&self, id: i64) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row("SELECT thumbnail FROM images WHERE entry_id = ?1", [id], |r| {
+                r.get(0)
+            })
             .optional()?)
     }
 
@@ -434,6 +598,88 @@ impl Store {
         let _ = self
             .conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+    }
+
+    /// Captures entry `id` so that [`Store::restore`] can bring it back after a delete.
+    pub fn snapshot(&self, id: i64) -> Result<Option<Snapshot>> {
+        let Some(entry) = self.get(id)? else {
+            return Ok(None);
+        };
+        let (hash, byte_size, char_count): (String, i64, i64) = self.conn.query_row(
+            "SELECT hash, byte_size, char_count FROM entries WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        let images: Option<(Vec<u8>, Vec<u8>)> = self
+            .conn
+            .query_row(
+                "SELECT png, thumbnail FROM images WHERE entry_id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let (png, thumbnail) = images.map_or((None, None), |(p, t)| (Some(p), Some(t)));
+        Ok(Some(Snapshot {
+            entry,
+            hash,
+            byte_size,
+            char_count,
+            png,
+            thumbnail,
+        }))
+    }
+
+    /// Puts a snapshotted entry back with its original id. Returns `false` (and
+    /// changes nothing) if the same content was copied again in the meantime.
+    pub fn restore(&mut self, snap: &Snapshot) -> Result<bool> {
+        let e = &snap.entry;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let taken: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM entries WHERE hash = ?1 OR id = ?2)",
+            params![snap.hash, e.id],
+            |r| r.get(0),
+        )?;
+        if taken {
+            return Ok(false);
+        }
+        let (width, height) = e.image_size.map_or((None, None), |(w, h)| (Some(w), Some(h)));
+        tx.execute(
+            "INSERT INTO entries (id, kind, content, hash, byte_size, char_count, html, rtf, width, height,
+                 source_name, source_id, pinned, created_at, last_used_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            params![
+                e.id,
+                e.kind.as_str(),
+                e.content,
+                snap.hash,
+                snap.byte_size,
+                snap.char_count,
+                e.html,
+                e.rtf,
+                width,
+                height,
+                e.source.as_ref().map(|s| s.name.as_str()),
+                e.source.as_ref().and_then(|s| s.id.as_deref()),
+                e.pinned,
+                e.created_at,
+                e.last_used_at
+            ],
+        )?;
+        if let (Some(png), Some(thumbnail)) = (&snap.png, &snap.thumbnail) {
+            tx.execute(
+                "INSERT INTO images (entry_id, png, thumbnail) VALUES (?1, ?2, ?3)",
+                params![e.id, png, thumbnail],
+            )?;
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// How many unpinned entries a limit of `max_items` would remove.
+    pub fn count_over_limit(&self, max_items: usize) -> Result<usize> {
+        Ok(self.count_unpinned()?.saturating_sub(max_items))
     }
 
     pub fn count_unpinned(&self) -> Result<usize> {
@@ -680,5 +926,149 @@ mod tests {
         s.insert_text("fresh", 10).unwrap();
         assert_eq!(s.newest().unwrap().unwrap().content, "fresh");
         assert!(Store::open_in_memory().unwrap().newest().unwrap().is_none());
+    }
+
+    #[test]
+    fn keeps_formatting_and_source_and_updates_them_on_bump() {
+        let mut s = Store::open_in_memory().unwrap();
+        let safari = Source {
+            name: "Safari".into(),
+            id: Some("com.apple.Safari".into()),
+        };
+        let clip = Clip::Text {
+            text: "hello".into(),
+            html: Some("<b>hello</b>".into()),
+            rtf: None,
+        };
+        let InsertOutcome::Added(id) = s.insert(&clip, Some(&safari), 10).unwrap() else {
+            panic!()
+        };
+        let e = s.get(id).unwrap().unwrap();
+        assert!(e.has_formatting());
+        assert_eq!(e.source.as_ref().unwrap().name, "Safari");
+        let summary = &s.list(10, None, 100).unwrap()[0];
+        assert!(summary.has_formatting);
+        assert_eq!(summary.source_name.as_deref(), Some("Safari"));
+
+        // Same text copied again as plain text, from an unknown app.
+        assert!(matches!(
+            s.insert_text("hello", 10).unwrap(),
+            InsertOutcome::Bumped(_)
+        ));
+        let e = s.get(id).unwrap().unwrap();
+        assert!(!e.has_formatting(), "formatting follows the latest copy");
+        assert_eq!(e.source.unwrap().name, "Safari", "source is kept when unknown");
+    }
+
+    #[test]
+    fn search_matches_source_app() {
+        let mut s = Store::open_in_memory().unwrap();
+        let notes = Source {
+            name: "Notes".into(),
+            id: None,
+        };
+        s.insert(&Clip::plain("shopping list"), Some(&notes), 10).unwrap();
+        s.insert_text("other", 10).unwrap();
+        let hits = s.list(10, Some("notes"), 100).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].preview, "shopping list");
+    }
+
+    #[test]
+    fn stores_images_and_deletes_their_data() {
+        let mut s = Store::open_in_memory().unwrap();
+        let img = crate::imaging::prepare(&crate::imaging::test_png(64, 32)).unwrap();
+        let InsertOutcome::Added(id) = s.insert(&Clip::Image(img.clone()), None, 10).unwrap() else {
+            panic!()
+        };
+        // The same image again is a bump, not a second entry.
+        assert!(
+            matches!(s.insert(&Clip::Image(img.clone()), None, 10).unwrap(), InsertOutcome::Bumped(i) if i == id)
+        );
+        let summary = &s.list(10, None, 100).unwrap()[0];
+        assert_eq!(summary.kind, EntryKind::Image);
+        assert_eq!(summary.image_size, Some((64, 32)));
+        assert_eq!(s.image_png(id).unwrap().unwrap(), img.png);
+        assert!(s.image_thumbnail(id).unwrap().is_some());
+
+        // Pruning (and deleting) takes the image data with it.
+        for i in 0..3 {
+            s.insert_text(&format!("t{i}"), 2).unwrap();
+        }
+        assert!(s.get(id).unwrap().is_none());
+        assert!(s.image_png(id).unwrap().is_none());
+    }
+
+    #[test]
+    fn migrates_a_version_1_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("h.sqlite3");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, content TEXT NOT NULL,
+                    hash TEXT NOT NULL UNIQUE, byte_size INTEGER NOT NULL, char_count INTEGER NOT NULL,
+                    pinned INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, last_used_at INTEGER NOT NULL);
+                 INSERT INTO entries (kind, content, hash, byte_size, char_count, created_at, last_used_at)
+                     VALUES ('text', 'old entry', 'h1', 9, 9, 1, 1);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        }
+        let s = Store::open(&path).unwrap();
+        let e = &s.list(10, None, 100).unwrap()[0];
+        assert_eq!(e.preview, "old entry");
+        assert!(!e.has_formatting);
+        assert_eq!(e.source_name, None);
+    }
+
+    #[test]
+    fn snapshot_and_restore_brings_an_entry_back_exactly() {
+        let mut s = Store::open_in_memory().unwrap();
+        let notes = Source {
+            name: "Notes".into(),
+            id: Some("com.apple.Notes".into()),
+        };
+        let clip = Clip::Text {
+            text: "keep me".into(),
+            html: Some("<i>keep me</i>".into()),
+            rtf: None,
+        };
+        let InsertOutcome::Added(id) = s.insert(&clip, Some(&notes), 10).unwrap() else {
+            panic!()
+        };
+        s.set_pinned(id, true).unwrap();
+        s.insert_text("newer", 10).unwrap();
+        let before = s.get(id).unwrap().unwrap();
+
+        let snap = s.snapshot(id).unwrap().unwrap();
+        assert!(s.delete(id).unwrap());
+        assert!(s.restore(&snap).unwrap());
+        assert_eq!(s.get(id).unwrap().unwrap(), before);
+        // Restoring twice does nothing.
+        assert!(!s.restore(&snap).unwrap());
+    }
+
+    #[test]
+    fn restore_gives_way_to_a_recopy_and_keeps_images() {
+        let mut s = Store::open_in_memory().unwrap();
+        let img = crate::imaging::prepare(&crate::imaging::test_png(8, 8)).unwrap();
+        let InsertOutcome::Added(id) = s.insert(&Clip::Image(img.clone()), None, 10).unwrap() else {
+            panic!()
+        };
+        let snap = s.snapshot(id).unwrap().unwrap();
+        s.delete(id).unwrap();
+        assert!(s.restore(&snap).unwrap());
+        assert_eq!(s.image_png(id).unwrap().unwrap(), img.png);
+
+        let InsertOutcome::Added(t) = s.insert_text("x", 10).unwrap() else {
+            panic!()
+        };
+        let snap = s.snapshot(t).unwrap().unwrap();
+        s.delete(t).unwrap();
+        s.insert_text("x", 10).unwrap(); // copied again before Undo
+        assert!(!s.restore(&snap).unwrap());
+        assert_eq!(s.count_over_limit(1).unwrap(), 1);
     }
 }

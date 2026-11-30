@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWi
 
 use crate::AppState;
 use crate::placement::{self, Area};
+use klipp_core::EntryKind;
 
 pub const LABEL: &str = "main";
 /// Sent to the popup each time it opens, so it can reset search and selection.
@@ -18,7 +19,7 @@ pub const CLOSED: &str = "popup-closed";
 /// The popup is this wide; its height follows the content within these limits.
 pub const WIDTH: f64 = 380.0;
 pub const MIN_HEIGHT: f64 = 200.0;
-pub const MAX_HEIGHT: f64 = 480.0;
+pub const MAX_HEIGHT: f64 = 560.0;
 
 /// How long the target app may take to come to the front before we give up on
 /// pressing ⌘V (switching Spaces takes up to about 0.7 s).
@@ -62,6 +63,9 @@ pub fn show(app: &AppHandle) {
             log::debug!("could not position the popup: {e}");
         }
     }
+    // The keyboard layout may have changed since the last paste.
+    #[cfg(target_os = "macos")]
+    let _ = app.run_on_main_thread(system::refresh_paste_key);
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit_to(LABEL, OPENED, ());
@@ -177,7 +181,7 @@ fn position_at(app: &AppHandle, win: &WebviewWindow, anchor: Area, size: (f64, f
 /// description for the caller.
 ///
 /// Blocks briefly on the database; call it off the main thread when possible.
-pub fn paste(app: &AppHandle, id: Option<i64>, press: bool) -> Result<String, String> {
+pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Result<String, String> {
     let state = app.state::<AppState>();
     let store = state.store.clone().ok_or("history is unavailable")?;
     let entry = {
@@ -196,7 +200,23 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool) -> Result<String, St
     // A newer paste request makes any keystroke still pending from an older one
     // stale: the clipboard no longer holds what that request wanted to paste.
     let generation = state.paste_generation.fetch_add(1, Ordering::SeqCst) + 1;
-    system::write_text(&entry.content).map_err(|e| e.to_string())?;
+    match entry.kind {
+        EntryKind::Image => {
+            let png = {
+                let store = store.lock().map_err(|_| "history store is unavailable")?;
+                store.image_png(entry.id).map_err(|e| e.to_string())?
+            }
+            .ok_or("the image data is missing")?;
+            system::write_image(&png).map_err(|e| e.to_string())?;
+        }
+        EntryKind::Text if plain || !entry.has_formatting() => {
+            system::write_text(&entry.content).map_err(|e| e.to_string())?;
+        }
+        EntryKind::Text => {
+            system::write_clip(&entry.content, entry.html.as_deref(), entry.rtf.as_deref())
+                .map_err(|e| e.to_string())?;
+        }
+    }
     // Move it to the top now; the watcher would too, but not while paused.
     if let Ok(mut store) = store.lock() {
         let _ = store.touch(entry.id);

@@ -5,94 +5,7 @@
  * a fill of at least 90 % so it stays readable over any wallpaper. Linux and "reduce
  * transparency" use solid colours instead. */
 
-:root {
-  color-scheme: light dark;
-
-  --window: transparent;
-  --wash: rgb(241 243 255 / 0.08);
-
-  --surface: rgb(249 250 255 / 0.90);
-  --control: rgb(255 255 255 / 0.94);
-  --hover: rgb(239 241 252 / 0.96);
-
-  --text: #181b28;
-  --muted: #555b6e;
-  --accent: #4f46e5;
-  --pin: #4338ca;
-  --focus: #007aff;
-  --selected-tint: rgb(0 122 255 / 0.14);
-  --selected-border: rgb(0 122 255 / 0.55);
-
-  --border: rgb(70 77 112 / 0.16);
-  --separator: rgb(0 0 0 / 0.08);
-
-  --danger: #a82432;
-  --danger-bg: #ffe5e9;
-  --warning-bg: #fff4d6;
-  --warning-text: #6b4a00;
-
-  --solid-window: #f2f3f8;
-  --solid-surface: #f9faff;
-  --solid-control: #ffffff;
-  --solid-hover: #eef0f9;
-
-  --radius-window: 18px;
-  --radius-row: 10px;
-  --radius-control: 10px;
-  --radius-capsule: 999px;
-  --radius-key: 4px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --wash: rgb(16 18 30 / 0.08);
-
-    --surface: rgb(37 41 54 / 0.90);
-    --control: rgb(42 46 61 / 0.94);
-    --hover: rgb(48 53 71 / 0.96);
-
-    --text: #f4f5ff;
-    --muted: #a3a8b7;
-    --accent: #bbb5ff;
-    --pin: #bbb5ff;
-    --focus: #0a84ff;
-    --selected-tint: rgb(10 132 255 / 0.20);
-    --selected-border: rgb(10 132 255 / 0.65);
-
-    --border: rgb(255 255 255 / 0.16);
-    --separator: rgb(255 255 255 / 0.10);
-
-    --danger: #ff9caa;
-    --danger-bg: #472c36;
-    --warning-bg: #3d3216;
-    --warning-text: #ffe2a0;
-
-    --solid-window: #1b1e28;
-    --solid-surface: #252936;
-    --solid-control: #2a2e3d;
-    --solid-hover: #303547;
-  }
-}
-
-/* Solid fallback: Linux (no system glass), and "reduce transparency". */
-:root.reduce-transparency,
-:root[data-platform="linux"] {
-  --window: var(--solid-window);
-  --wash: var(--solid-window);
-  --surface: var(--solid-surface);
-  --control: var(--solid-control);
-  --hover: var(--solid-hover);
-}
-:root[data-platform="linux"] { --radius-window: 0px; }
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --window: var(--solid-window);
-    --wash: var(--solid-window);
-    --surface: var(--solid-surface);
-    --control: var(--solid-control);
-    --hover: var(--solid-hover);
-  }
-}
+@import url("tokens.css");
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -171,7 +84,7 @@ header { padding: 12px 12px 8px; }
 
 /* --- list ------------------------------------------------------------------ */
 
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 #list {
   list-style: none;
   margin: 0;
@@ -228,10 +141,117 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   align-items: center;
   gap: 4px;
   margin-top: 2px;
+  min-width: 0;
   color: var(--muted);
   font-size: 11px;
   line-height: 14px;
 }
+.entry .meta .fixed { flex: none; }
+.entry .meta .source {
+  flex: 0 1 104px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry .text.single { -webkit-line-clamp: 1; }
+
+/* Image entries: a 48 px thumbnail beside the text. */
+.entry.image-entry { min-height: 72px; padding: 10px 10px 10px 4px; }
+.image-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.image-thumb {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  object-fit: contain;
+  background: var(--solid-window);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* Full-content preview, in place of the list. */
+.content-preview {
+  flex: 1;
+  min-height: 0;
+  margin: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-row);
+}
+.content-preview:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.preview-header { padding: 12px 12px 0; }
+.preview-heading { display: flex; align-items: center; gap: 6px; }
+.preview-heading h2 { flex: 1; margin: 0; font-size: 14px; line-height: 18px; font-weight: 600; }
+.preview-tool {
+  height: 24px;
+  min-width: 28px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-capsule);
+  background: var(--control);
+  color: var(--text);
+  cursor: pointer;
+}
+.preview-tool[aria-pressed="true"] { border-color: var(--selected-border); color: var(--focus); }
+.preview-meta { margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 14px; }
+.preview-content {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.preview-content.monospace { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.preview-note { margin: 0 0 8px; color: var(--muted); font-size: 11px; white-space: normal; }
+.preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+  background: var(--solid-window);
+}
+.preview-content.actual-size .preview-image { max-width: none; max-height: none; }
+
+/* "Deleted · Undo" toast, floating above the footer. */
+.toast {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 8px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--control);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 12px var(--control-shadow, rgb(0 0 0 / 0.15));
+  font-size: 12px;
+  line-height: 16px;
+}
+.toast span { flex: 1; }
+.toast button {
+  height: 24px;
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: var(--radius-capsule);
+  background: transparent;
+  color: var(--focus);
+  cursor: pointer;
+}
+.toast kbd { flex: none; }
+body.has-toast #list { padding-bottom: 56px; }
 .pin-badge { display: inline-flex; color: var(--pin); }
 .pin-badge svg { width: 11px; height: 11px; }
 
@@ -273,6 +293,8 @@ footer {
 }
 .footer-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .hints { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hints-extra { display: flex; }
+#hints-extra[hidden] { display: none !important; }
 .hints .hint + .hint { margin-left: 10px; }
 kbd {
   font: inherit;

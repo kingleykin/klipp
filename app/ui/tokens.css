@@ -1,0 +1,92 @@
+/* Colours, radii and the solid fallback shared by the popup and Settings.
+ * See style.css for how the Liquid Glass look uses them. */
+
+:root {
+  color-scheme: light dark;
+
+  --window: transparent;
+  --wash: rgb(241 243 255 / 0.08);
+
+  --surface: rgb(249 250 255 / 0.90);
+  --control: rgb(255 255 255 / 0.94);
+  --hover: rgb(239 241 252 / 0.96);
+
+  --text: #181b28;
+  --muted: #555b6e;
+  --accent: #4f46e5;
+  --pin: #4338ca;
+  --focus: #007aff;
+  --selected-tint: rgb(0 122 255 / 0.14);
+  --selected-border: rgb(0 122 255 / 0.55);
+
+  --border: rgb(70 77 112 / 0.16);
+  --separator: rgb(0 0 0 / 0.08);
+
+  --danger: #a82432;
+  --danger-bg: #ffe5e9;
+  --warning-bg: #fff4d6;
+  --warning-text: #6b4a00;
+
+  --solid-window: #f2f3f8;
+  --solid-surface: #f9faff;
+  --solid-control: #ffffff;
+  --solid-hover: #eef0f9;
+
+  --radius-window: 18px;
+  --radius-row: 10px;
+  --radius-control: 10px;
+  --radius-capsule: 999px;
+  --radius-key: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wash: rgb(16 18 30 / 0.08);
+
+    --surface: rgb(37 41 54 / 0.90);
+    --control: rgb(42 46 61 / 0.94);
+    --hover: rgb(48 53 71 / 0.96);
+
+    --text: #f4f5ff;
+    --muted: #a3a8b7;
+    --accent: #bbb5ff;
+    --pin: #bbb5ff;
+    --focus: #0a84ff;
+    --selected-tint: rgb(10 132 255 / 0.20);
+    --selected-border: rgb(10 132 255 / 0.65);
+
+    --border: rgb(255 255 255 / 0.16);
+    --separator: rgb(255 255 255 / 0.10);
+
+    --danger: #ff9caa;
+    --danger-bg: #472c36;
+    --warning-bg: #3d3216;
+    --warning-text: #ffe2a0;
+
+    --solid-window: #1b1e28;
+    --solid-surface: #252936;
+    --solid-control: #2a2e3d;
+    --solid-hover: #303547;
+  }
+}
+
+/* Solid fallback: Linux (no system glass), and "reduce transparency". */
+:root.reduce-transparency,
+:root[data-platform="linux"] {
+  --window: var(--solid-window);
+  --wash: var(--solid-window);
+  --surface: var(--solid-surface);
+  --control: var(--solid-control);
+  --hover: var(--solid-hover);
+}
+:root[data-platform="linux"] { --radius-window: 0px; }
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --window: var(--solid-window);
+    --wash: var(--solid-window);
+    --surface: var(--solid-surface);
+    --control: var(--solid-control);
+    --hover: var(--solid-hover);
+  }
+}
+

@@ -9,7 +9,7 @@ use clap::{Parser, Subcommand};
 use klipp_core::hotkey::Platform;
 use klipp_core::ipc::Request;
 use klipp_core::store::InsertOutcome;
-use klipp_core::{Config, Store, paths};
+use klipp_core::{Clip, Config, Source, Store, paths};
 use klipp_platform::Captured;
 
 #[derive(Parser)]
@@ -73,6 +73,8 @@ enum Command {
     },
     /// Show what the running app is doing.
     Status,
+    /// Open the Settings window of the running app.
+    Settings,
     /// Inspect or create the config file.
     Config {
         #[command(subcommand)]
@@ -149,18 +151,33 @@ fn run_daemon() -> Result<()> {
         source,
         Duration::from_millis(config.history.poll_interval_ms),
         stop,
-        |captured| match captured {
-            Captured::Text(text) => match store.insert_text(&text, max_items) {
+        |captured| {
+            let clip = match captured {
+                Captured::Text(text) => Clip::plain(text),
+                Captured::Formatted { text, html, rtf } => Clip::Text { text, html, rtf },
+                Captured::Image(bytes) => match klipp_core::imaging::prepare(&bytes) {
+                    Ok(image) => Clip::Image(image),
+                    Err(e) => return log::info!("image not recorded: {e}"),
+                },
+                Captured::Sensitive => return log::info!("ignored concealed content"),
+                Captured::Unsupported => return log::debug!("clipboard holds content Klipp does not record"),
+            };
+            let source = klipp_platform::system::frontmost_app_info().map(|a| Source {
+                name: a.name,
+                id: a.id,
+            });
+            if let Some(id) = source.as_ref().and_then(|s| s.id.as_deref())
+                && config.privacy.is_excluded(id)
+            {
+                return log::info!("ignored a copy from excluded app {id}");
+            }
+            match store.insert(&clip, source.as_ref(), max_items) {
                 // Never log the content itself: logs outlive deleted history.
-                Ok(InsertOutcome::Added(id)) => {
-                    log::info!("added #{id} ({} chars)", text.chars().count())
-                }
+                Ok(InsertOutcome::Added(id)) => log::info!("added #{id}"),
                 Ok(InsertOutcome::Bumped(id)) => log::info!("moved #{id} to top"),
-                Ok(InsertOutcome::Skipped) => log::debug!("skipped empty or oversized text"),
+                Ok(InsertOutcome::Skipped) => log::debug!("skipped empty or oversized content"),
                 Err(e) => log::error!("could not save entry: {e}"),
-            },
-            Captured::Sensitive => log::info!("ignored concealed content"),
-            Captured::Unsupported => log::debug!("clipboard holds non-text content"),
+            }
         },
     );
     eprintln!("klipp: stopped");
@@ -196,6 +213,7 @@ fn main() -> Result<()> {
         Command::Close => ask_app(Request::Hide)?,
         Command::Paste { id, press } => ask_app(Request::Paste { id, press })?,
         Command::Status => ask_app(Request::Status)?,
+        Command::Settings => ask_app(Request::Settings)?,
         Command::List { limit, search } => {
             let store = open_store()?;
             let entries = store.list(limit, search.as_deref(), 200)?;

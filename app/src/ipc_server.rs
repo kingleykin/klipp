@@ -148,8 +148,9 @@ fn handle(app: &AppHandle, request: Request) -> Result<String, String> {
         Request::Toggle => popup::toggle(app),
         Request::Show => popup::show(app),
         Request::Hide => popup::hide(app, true),
-        Request::Paste { id, press } => return popup::paste(app, id, press),
+        Request::Paste { id, press } => return popup::paste(app, id, press, false),
         Request::Status => return Ok(status_line(app)),
+        Request::Settings => crate::settings::open(app).map_err(|e| e.to_string())?,
     }
     Ok(String::new())
 }

@@ -30,6 +30,9 @@ pub enum Error {
     )]
     NewerSchema { found: i64, supported: i64 },
 
+    #[error("image: {0}")]
+    Image(String),
+
     #[error("could not determine the home directory")]
     NoHome,
 }

@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.105"
+base64 = "0.23.1"
 env_logger = "0.11.12"
 klipp-core = { version = "0.1.0", path = "../crates/klipp-core" }
 klipp-platform = { version = "0.1.0", path = "../crates/klipp-platform" }
@@ -19,6 +20,7 @@ log = "0.4.35"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "2.13.0", features = ["image-png", "macos-private-api", "tray-icon"] }
+tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
 
 [build-dependencies]

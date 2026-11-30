@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 directories = "6.0.0"
 hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["png", "tiff", "jpeg"] }
 rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
 serde = { version = "1.0.229", features = ["derive"] }
 sha2 = "0.11.2"

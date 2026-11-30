@@ -1,11 +1,14 @@
 //! macOS: writing the pasteboard, pressing ⌘V, finding the text caret, and
 //! returning focus to the app the user was typing in.
 
+use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{
-    NSApplicationActivationOptions, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSWorkspace,
+    NSApplicationActivationOptions, NSApplicationActivationPolicy, NSPasteboard, NSPasteboardTypeString,
+    NSRunningApplication, NSWorkspace,
 };
 use objc2_application_services::{
     AXError, AXIsProcessTrusted, AXIsProcessTrustedWithOptions, AXUIElement, AXValue, AXValueType,
@@ -13,31 +16,165 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFString, CFType, CGRect, kCFBooleanTrue};
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation};
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSData, NSString, NSURL};
 
-use crate::{AppRef, Error, Rect, Result};
+use crate::{AppInfo, AppRef, Error, Rect, Result};
 
-/// Virtual key code of the V key position (`kVK_ANSI_V`). Apps match ⌘ shortcuts
-/// by the character the layout produces, so this is ⌘V on QWERTY-style layouts
-/// but not, for example, on plain Dvorak; looking up the key for "v" in the
-/// current layout is planned (docs/PLAN.md, milestone 5).
-const KEY_V: u16 = 9;
+/// Virtual key code of the V key position on QWERTY (`kVK_ANSI_V`), used until
+/// [`refresh_paste_key`] has looked up the current layout.
+const KEY_V_QWERTY: u16 = 9;
+
+/// The key that types "v" while ⌘ is held in the current keyboard layout (on
+/// Dvorak that is not the QWERTY V key). Apps match ⌘ shortcuts by character.
+static PASTE_KEY: AtomicU16 = AtomicU16::new(KEY_V_QWERTY);
 
 /// How long to wait for another app to answer an accessibility query. Without a
 /// limit a hung app would freeze the popup for the system default of 6 s.
 const AX_TIMEOUT_SECONDS: f32 = 0.25;
 
 pub fn write_text(text: &str) -> Result<()> {
+    write_clip(text, None, None)
+}
+
+/// Puts `text` on the clipboard, with its original formatting when given, so
+/// apps that understand HTML or RTF paste it as it was copied.
+pub fn write_clip(text: &str, html: Option<&str>, rtf: Option<&[u8]>) -> Result<()> {
     autoreleasepool(|_| {
         let pb = NSPasteboard::generalPasteboard();
         pb.clearContents();
-        let ok = pb.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+        let mut ok = pb.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+        if let Some(html) = html {
+            ok &= pb.setData_forType(
+                Some(&NSData::with_bytes(html.as_bytes())),
+                &NSString::from_str("public.html"),
+            );
+        }
+        if let Some(rtf) = rtf {
+            ok &= pb.setData_forType(Some(&NSData::with_bytes(rtf)), &NSString::from_str("public.rtf"));
+        }
         if ok {
             Ok(())
         } else {
-            Err(Error::Backend("the pasteboard refused the text".into()))
+            Err(Error::Backend("the pasteboard refused the content".into()))
         }
     })
+}
+
+/// Puts a PNG image on the clipboard.
+pub fn write_image(png: &[u8]) -> Result<()> {
+    autoreleasepool(|_| {
+        let pb = NSPasteboard::generalPasteboard();
+        pb.clearContents();
+        if pb.setData_forType(Some(&NSData::with_bytes(png)), &NSString::from_str("public.png")) {
+            Ok(())
+        } else {
+            Err(Error::Backend("the pasteboard refused the image".into()))
+        }
+    })
+}
+
+/// Apps with a Dock presence that are running now, by name, for picking apps
+/// to exclude from history.
+pub fn running_apps() -> Vec<AppInfo> {
+    autoreleasepool(|_| {
+        let mut apps: Vec<AppInfo> = NSWorkspace::sharedWorkspace()
+            .runningApplications()
+            .iter()
+            .filter(|a| a.activationPolicy() == NSApplicationActivationPolicy::Regular)
+            .filter_map(|a| {
+                let id = a.bundleIdentifier()?.to_string();
+                let name = a.localizedName().map_or_else(|| id.clone(), |n| n.to_string());
+                Some(AppInfo { name, id: Some(id) })
+            })
+            .collect();
+        apps.sort_by_key(|a| a.name.to_lowercase());
+        apps.dedup_by(|a, b| a.id == b.id);
+        apps
+    })
+}
+
+/// Name and bundle id of the frontmost app.
+pub fn frontmost_app_info() -> Option<AppInfo> {
+    autoreleasepool(|_| {
+        let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+        let id = app.bundleIdentifier().map(|s| s.to_string());
+        let name = app
+            .localizedName()
+            .map(|s| s.to_string())
+            .or_else(|| id.clone())?;
+        Some(AppInfo { name, id })
+    })
+}
+
+#[allow(non_upper_case_globals)]
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    fn TISCopyCurrentKeyboardLayoutInputSource() -> *mut c_void;
+    fn TISGetInputSourceProperty(source: *mut c_void, key: *const c_void) -> *const c_void;
+    static kTISPropertyUnicodeKeyLayoutData: *const c_void;
+    fn LMGetKbdType() -> u8;
+    #[allow(clippy::too_many_arguments)]
+    fn UCKeyTranslate(
+        layout: *const c_void,
+        virtual_key: u16,
+        action: u16,
+        modifier_state: u32,
+        keyboard_type: u32,
+        options: u32,
+        dead_key_state: *mut u32,
+        max_len: usize,
+        actual_len: *mut usize,
+        chars: *mut u16,
+    ) -> i32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFDataGetBytePtr(data: *const c_void) -> *const u8;
+    fn CFRelease(cf: *const c_void);
+}
+
+/// Looks up which key types "v" with ⌘ held in the current keyboard layout and
+/// remembers it for [`send_paste`]. Call it on the main thread (the text input
+/// APIs require it), e.g. when the popup opens.
+pub fn refresh_paste_key() {
+    const KUC_KEY_ACTION_DISPLAY: u16 = 3;
+    const KUC_KEY_TRANSLATE_NO_DEAD_KEYS: u32 = 1;
+    const CMD_KEY_STATE: u32 = (1 << 8) >> 8; // cmdKey >> 8
+
+    unsafe {
+        let source = TISCopyCurrentKeyboardLayoutInputSource();
+        if source.is_null() {
+            return;
+        }
+        let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
+        if !data.is_null() {
+            let layout = CFDataGetBytePtr(data).cast::<c_void>();
+            let kbd = u32::from(LMGetKbdType());
+            let found = (0u16..128).find(|&key| {
+                let mut dead = 0u32;
+                let mut len = 0usize;
+                let mut chars = [0u16; 4];
+                let status = UCKeyTranslate(
+                    layout,
+                    key,
+                    KUC_KEY_ACTION_DISPLAY,
+                    CMD_KEY_STATE,
+                    kbd,
+                    KUC_KEY_TRANSLATE_NO_DEAD_KEYS,
+                    &mut dead,
+                    chars.len(),
+                    &mut len,
+                    chars.as_mut_ptr(),
+                );
+                status == 0 && len == 1 && (chars[0] == u16::from(b'v') || chars[0] == u16::from(b'V'))
+            });
+            if let Some(key) = found {
+                PASTE_KEY.store(key, Ordering::Relaxed);
+            }
+        }
+        CFRelease(source);
+    }
 }
 
 pub fn accessibility_trusted() -> bool {
@@ -95,7 +232,7 @@ pub fn send_paste(target: AppRef) -> Result<()> {
         ));
     }
     for key_down in [true, false] {
-        let event = CGEvent::new_keyboard_event(None, KEY_V, key_down)
+        let event = CGEvent::new_keyboard_event(None, PASTE_KEY.load(Ordering::Relaxed), key_down)
             .ok_or_else(|| Error::Backend("could not create a key event".into()))?;
         // Set the flags explicitly so modifiers the user is still holding (say,
         // from the shortcut that opened the popup) do not turn ⌘V into ⌘⇧V.

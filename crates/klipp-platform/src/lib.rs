@@ -30,6 +30,13 @@ pub struct Rect {
     pub height: f64,
 }
 
+/// Name and identifier of an application, e.g. "Safari" / "com.apple.Safari".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppInfo {
+    pub name: String,
+    pub id: Option<String>,
+}
+
 /// Another running application, so focus can be handed back to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppRef {
@@ -54,10 +61,18 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Captured {
     Text(String),
+    /// Text together with the formatting the app offered (HTML and/or RTF).
+    Formatted {
+        text: String,
+        html: Option<String>,
+        rtf: Option<Vec<u8>>,
+    },
+    /// Image data as the app offered it (PNG or TIFF), not yet validated.
+    Image(Vec<u8>),
     /// A password manager (or similar) marked the content as concealed or
     /// transient. The content itself is never read.
     Sensitive,
-    /// The clipboard changed but holds nothing we record yet (images, files…).
+    /// The clipboard changed but holds nothing we record (files, unknown types…).
     Unsupported,
 }
 

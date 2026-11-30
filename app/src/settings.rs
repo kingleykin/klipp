@@ -1,0 +1,406 @@
+//! The Settings window and the commands it uses. Every change is applied while
+//! Klipp runs and saved to `config.toml`; a change that cannot be applied leaves
+//! the previous setting in place.
+
+use klipp_core::config::MAX_ITEMS_LIMIT;
+use klipp_core::hotkey::{Binding, Hotkey, Platform};
+use klipp_core::{Config, paths};
+use klipp_platform::system;
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+use crate::shortcuts::{self, Action};
+use crate::{AppState, popup};
+
+pub const LABEL: &str = "settings";
+
+/// Opens the Settings window, or brings it forward if it is open.
+pub fn open(app: &AppHandle) -> tauri::Result<()> {
+    if popup::is_open(app) {
+        popup::hide(app, false);
+    }
+    if let Some(win) = app.get_webview_window(LABEL) {
+        win.show()?;
+        return win.set_focus();
+    }
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
+        .title("Klipp Settings")
+        .inner_size(600.0, 640.0)
+        .min_inner_size(560.0, 480.0)
+        .center()
+        .focused(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .transparent(true)
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .effects(tauri::utils::config::WindowEffectsConfig {
+            effects: vec![
+                tauri::utils::WindowEffect::LiquidGlassRegular,
+                tauri::utils::WindowEffect::Sidebar,
+            ],
+            state: Some(tauri::utils::WindowEffectState::FollowsWindowActiveState),
+            radius: None,
+            color: None,
+            interactive: false,
+        });
+    let win = builder.build()?;
+    win.set_focus()
+}
+
+/// Saves `config` unless the file on disk could not be read at start-up: then
+/// writing would replace the user's (broken) file, so they must fix it first.
+fn save(state: &AppState, config: &Config) -> Result<(), String> {
+    if !state.config_writable {
+        return Err("config.toml has a problem; fix the file first (see the popup)".into());
+    }
+    let path = paths::config_file().map_err(|e| e.to_string())?;
+    config.save(&path).map_err(|e| e.to_string())
+}
+
+/// Applies `change` to a copy of the config, saves it, and only then makes it the
+/// config in effect.
+fn update(state: &AppState, change: impl FnOnce(&mut Config)) -> Result<Config, String> {
+    let mut config = state.config.read().map_err(|_| "settings unavailable")?.clone();
+    change(&mut config);
+    save(state, &config)?;
+    *state.config.write().map_err(|_| "settings unavailable")? = config.clone();
+    Ok(config)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcutView {
+    action: &'static str,
+    label: &'static str,
+    keys: Option<String>,
+    default_keys: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppView {
+    id: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    platform: &'static str,
+    version: &'static str,
+    writable: bool,
+    shortcuts: Vec<ShortcutView>,
+    max_items: usize,
+    max_items_limit: usize,
+    poll_interval_ms: u64,
+    launch_at_login: bool,
+    excluded_apps: Vec<AppView>,
+    config_path: String,
+}
+
+fn display(binding: &Binding) -> Option<String> {
+    binding.0.as_ref().map(|h| h.display(Platform::current()))
+}
+
+fn binding_for(hotkeys: &klipp_core::config::Hotkeys, action: Action) -> &Binding {
+    hotkeys
+        .iter()
+        .into_iter()
+        .find(|(name, _)| *name == action.config_name())
+        .map(|(_, b)| b)
+        .expect("every action has a binding")
+}
+
+fn binding_mut(hotkeys: &mut klipp_core::config::Hotkeys, action: Action) -> &mut Binding {
+    match action {
+        Action::ToggleHistory => &mut hotkeys.toggle_history,
+        Action::PasteLast => &mut hotkeys.paste_plain_last,
+        Action::PauseRecording => &mut hotkeys.pause_recording,
+        Action::ClearHistory => &mut hotkeys.clear_history,
+    }
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> Result<SettingsView, String> {
+    let config = state.config.read().map_err(|_| "settings unavailable")?.clone();
+    let defaults = Config::default();
+    let running = system::running_apps();
+    let name_of = |id: &str| {
+        running
+            .iter()
+            .find(|a| a.id.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(id)))
+            .map_or_else(|| id.to_string(), |a| a.name.clone())
+    };
+    Ok(SettingsView {
+        platform: if cfg!(target_os = "macos") {
+            "macos"
+        } else {
+            "linux"
+        },
+        version: env!("CARGO_PKG_VERSION"),
+        writable: state.config_writable,
+        shortcuts: Action::ALL
+            .iter()
+            .map(|&a| ShortcutView {
+                action: a.config_name(),
+                label: a.label(),
+                keys: display(binding_for(&config.hotkeys, a)),
+                default_keys: display(binding_for(&defaults.hotkeys, a)),
+            })
+            .collect(),
+        max_items: config.history.max_items,
+        max_items_limit: MAX_ITEMS_LIMIT,
+        poll_interval_ms: config.history.poll_interval_ms,
+        launch_at_login: config.general.launch_at_login,
+        excluded_apps: config
+            .privacy
+            .excluded_apps
+            .iter()
+            .map(|id| AppView {
+                id: id.clone(),
+                name: name_of(id),
+            })
+            .collect(),
+        config_path: paths::config_file()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+    })
+}
+
+/// Sets (or with `keys: None`, removes) the shortcut of `action`. Returns the new
+/// shortcut as displayed. On any problem the previous shortcuts stay in effect.
+#[tauri::command]
+pub fn set_shortcut(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action: String,
+    keys: Option<String>,
+) -> Result<Option<String>, String> {
+    let action = Action::from_config_name(&action).ok_or("unknown action")?;
+    let platform = Platform::current();
+    let hotkey = match keys.as_deref() {
+        Some(k) => Some(
+            Hotkey::parse(k)
+                .map_err(|_| "Add a modifier such as Command, Control, or Option.".to_string())?,
+        ),
+        None => None,
+    };
+    let previous = state.config.read().map_err(|_| "settings unavailable")?.clone();
+    if let Some(h) = &hotkey {
+        if h.is_reserved(platform) {
+            return Err("Reserved by the system. Previous shortcut kept.".into());
+        }
+        if let Some(other) = Action::ALL
+            .iter()
+            .find(|&&a| a != action && binding_for(&previous.hotkeys, a).0.as_ref() == Some(h))
+        {
+            return Err(format!(
+                "Already used by “{}”. Previous shortcut kept.",
+                other.label()
+            ));
+        }
+    }
+    let mut next = previous.hotkeys.clone();
+    *binding_mut(&mut next, action) = Binding(hotkey.clone());
+
+    if let Err(problems) = shortcuts::apply(&app, &next) {
+        log::warn!("new shortcut rejected: {}", problems.join("; "));
+        let _ = shortcuts::apply(&app, &previous.hotkeys);
+        return Err(
+            "Couldn't register this shortcut. Another app may be using it. Previous shortcut kept.".into(),
+        );
+    }
+    if let Err(e) = update(&state, |c| c.hotkeys = next) {
+        let _ = shortcuts::apply(&app, &previous.hotkeys);
+        return Err(format!("Couldn't save. Previous shortcut kept. ({e})"));
+    }
+    crate::tray::refresh(&app);
+    Ok(hotkey.map(|h| h.display(platform)))
+}
+
+#[tauri::command]
+pub fn restore_default_shortcuts(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let previous = state
+        .config
+        .read()
+        .map_err(|_| "settings unavailable")?
+        .hotkeys
+        .clone();
+    let defaults = Config::default().hotkeys;
+    if shortcuts::apply(&app, &defaults).is_err() {
+        let _ = shortcuts::apply(&app, &previous);
+        return Err("Couldn't restore defaults. Current shortcuts kept.".into());
+    }
+    if let Err(e) = update(&state, |c| c.hotkeys = defaults) {
+        let _ = shortcuts::apply(&app, &previous);
+        return Err(format!(
+            "Couldn't restore defaults. Current shortcuts kept. ({e})"
+        ));
+    }
+    crate::tray::refresh(&app);
+    Ok(())
+}
+
+/// While recording a shortcut, Klipp's own shortcuts are off.
+#[tauri::command]
+pub fn suspend_shortcuts(app: AppHandle, suspended: bool) {
+    if suspended {
+        shortcuts::suspend(&app);
+    } else {
+        shortcuts::resume(&app);
+    }
+}
+
+/// How many entries keeping `max_items` would delete now.
+#[tauri::command]
+pub async fn count_over_limit(state: State<'_, AppState>, max_items: usize) -> Result<usize, String> {
+    state.with_store(move |s| s.count_over_limit(max_items)).await
+}
+
+#[tauri::command]
+pub async fn set_max_items(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    max_items: usize,
+) -> Result<usize, String> {
+    if max_items == 0 || max_items > MAX_ITEMS_LIMIT {
+        return Err(format!("Enter a whole number from 1 to {MAX_ITEMS_LIMIT}."));
+    }
+    update(&state, |c| c.history.max_items = max_items)?;
+    let removed = state.with_store(move |s| s.prune(max_items)).await?;
+    crate::notify(&app);
+    Ok(removed)
+}
+
+/// Takes effect the next time Klipp starts.
+#[tauri::command]
+pub fn set_poll_interval(state: State<'_, AppState>, ms: u64) -> Result<(), String> {
+    if !klipp_core::config::POLL_INTERVAL_RANGE_MS.contains(&ms) {
+        return Err("Enter a whole number from 50 to 5,000.".into());
+    }
+    update(&state, |c| c.history.poll_interval_ms = ms).map(|_| ())
+}
+
+#[tauri::command]
+pub fn set_launch_at_login(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let launcher = app.autolaunch();
+    let result = if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    };
+    result.map_err(|e| format!("Couldn't change this setting. Try again. ({e})"))?;
+    let actual = launcher.is_enabled().unwrap_or(enabled);
+    update(&state, |c| c.general.launch_at_login = actual)?;
+    Ok(actual)
+}
+
+#[tauri::command]
+pub fn running_apps() -> Vec<AppView> {
+    system::running_apps()
+        .into_iter()
+        .filter_map(|a| {
+            Some(AppView {
+                id: a.id?,
+                name: a.name,
+            })
+        })
+        .collect()
+}
+
+fn valid_app_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 255
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+#[tauri::command]
+pub fn add_excluded_app(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let id = id.trim().to_string();
+    if !valid_app_id(&id) {
+        return Err("Enter a valid app identifier.".into());
+    }
+    let already = state
+        .config
+        .read()
+        .map_err(|_| "settings unavailable")?
+        .privacy
+        .is_excluded(&id);
+    if already {
+        return Err("This app is already excluded.".into());
+    }
+    update(&state, |c| c.privacy.excluded_apps.push(id)).map(|_| ())
+}
+
+#[tauri::command]
+pub fn remove_excluded_app(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    update(&state, |c| {
+        c.privacy.excluded_apps.retain(|a| !a.eq_ignore_ascii_case(&id))
+    })
+    .map(|_| ())
+}
+
+/// Shows config.toml in Finder (macOS) or opens its folder (Linux).
+#[tauri::command]
+pub fn reveal_config() -> Result<(), String> {
+    let path = paths::config_file().map_err(|e| e.to_string())?;
+    let status = if cfg!(target_os = "macos") {
+        let target = if path.exists() {
+            path
+        } else {
+            paths::config_dir().map_err(|e| e.to_string())?
+        };
+        std::process::Command::new("open").arg("-R").arg(target).status()
+    } else {
+        let dir = paths::config_dir().map_err(|e| e.to_string())?;
+        std::process::Command::new("xdg-open").arg(dir).status()
+    };
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("the file manager exited with {s}")),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn open_settings(app: AppHandle) -> Result<(), String> {
+    open(&app).map_err(|e| e.to_string())
+}
+
+/// Opens the project page in the default browser.
+#[tauri::command]
+pub fn open_project_page() -> Result<(), String> {
+    const URL: &str = "https://github.com/kingleykin/klipp";
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(URL)
+        .status()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_app_id;
+
+    #[test]
+    fn app_ids() {
+        assert!(valid_app_id("com.apple.Safari"));
+        assert!(valid_app_id("org.keepassxc.KeePassXC"));
+        assert!(!valid_app_id(""));
+        assert!(!valid_app_id("rm -rf /"));
+        assert!(!valid_app_id("a/b"));
+    }
+}

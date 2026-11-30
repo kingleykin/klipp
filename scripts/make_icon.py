@@ -275,26 +275,36 @@ def draw(size):
 
 
 def draw_tray(size=44):
-    """Menu-bar icon: the same stacked clippings as outlines, black on transparent.
-    macOS treats it as a template image and tints it for light and dark menu bars."""
-    # Map the artwork's bounding box (plus padding) onto the canvas.
-    box_x0, box_y0, box_x1, box_y1 = 150, 120, 874, 920
-    span = max(box_x1 - box_x0, box_y1 - box_y0)
+    """Menu-bar icon: a clipboard with a sheet behind it, as 1.5 pt outlines.
+
+    Drawn on a 22 pt canvas (44 px at 2x), black on transparent: macOS treats it as
+    a template image and tints it for light, dark and highlighted menu bars. The
+    artwork stays within 16 x 18 pt with 2 pt clearance, strokes are 1.5 pt and
+    gaps at least 1.5 pt, so nothing merges at actual size.
+    """
+    k = size / 44 * 4  # samples per px of the 44 px design grid (4x4 supersampling)
     ss = 4
-    k = size * ss / span
-    stroke = 64
-    lines = [RRect(300, y - 32, 300 + w, y + 32, 32) for y, w in ((520, 290), (680, 200))]
+    stroke = 3.0
+    gap = 3.0
+    front = RRect(6, 8, 32, 40, 4)
+    back = RRect(12, 4, 38, 36, 4)
+    clip = RRect(12, 4, 26, 12, 3)
+    lines = [RRect(12, 19.5, 26, 22.5, 1.5), RRect(12, 26.5, 22, 29.5, 1.5)]
+
+    def ring(shape, x, y):
+        d, _, _ = shape.sdf(x, y)
+        return coverage(d, k) - coverage(d + stroke, k)
 
     def alpha_at(x, y):
-        fd, _, _ = FRONT.sdf(x, y)
-        front_fill = coverage(fd, k)
-        front_ring = front_fill - coverage(fd + stroke, k)
-        bd, _, _ = BACK.sdf(x, y)
-        back_ring = (coverage(bd, k) - coverage(bd + stroke, k)) * (1 - coverage(fd - 40, k))
-        cd, _, _ = CLIP.sdf(x, y)
-        clip = coverage(cd, k)
+        fd, _, _ = front.sdf(x, y)
+        cd, _, _ = clip.sdf(x, y)
+        # The sheet behind shows only where it is clear of the front clipboard.
+        back_part = ring(back, x, y) * (1 - coverage(fd - gap, k)) * (1 - coverage(cd - gap, k))
+        # The front outline breaks around the clip, which sits across its top edge.
+        front_part = ring(front, x, y) * (1 - coverage(cd - gap + 1, k))
+        clip_part = ring(clip, x, y)
         mark = max(coverage(line.sdf(x, y)[0], k) for line in lines)
-        return clamp01(max(front_ring, back_ring, clip, mark))
+        return clamp01(max(back_part, front_part, clip_part, mark))
 
     rows = []
     for py in range(size):
@@ -303,8 +313,8 @@ def draw_tray(size=44):
             a = 0.0
             for sy in range(ss):
                 for sx in range(ss):
-                    x = box_x0 - (span - (box_x1 - box_x0)) / 2 + ((px * ss + sx) + 0.5) / k
-                    y = box_y0 - (span - (box_y1 - box_y0)) / 2 + ((py * ss + sy) + 0.5) / k
+                    x = ((px * ss + sx) + 0.5) / k
+                    y = ((py * ss + sy) + 0.5) / k
                     a += alpha_at(x, y)
             row += bytes((0, 0, 0, round(255 * a / (ss * ss))))
         rows.append(bytes(row))
