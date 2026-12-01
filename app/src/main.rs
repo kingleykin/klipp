@@ -478,16 +478,13 @@ pub(crate) fn lean_webview(win: &tauri::WebviewWindow) {
 /// Whether Klipp can press paste for you: the Accessibility permission on macOS,
 /// XTEST on X11, `wtype`/`ydotool` or the desktop's RemoteDesktop portal on Wayland.
 pub(crate) fn can_paste() -> bool {
-    if system::accessibility_trusted() {
-        return true;
-    }
     #[cfg(target_os = "linux")]
     {
-        remote_paste::available()
+        system::accessibility_trusted() || remote_paste::available()
     }
     #[cfg(not(target_os = "linux"))]
     {
-        false
+        system::accessibility_trusted()
     }
 }
 
