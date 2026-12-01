@@ -23,6 +23,7 @@ tauri = { version = "2.13.0", features = ["image-png", "macos-private-api", "tra
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-global-shortcut = "2"
+sys-locale = "0.3"
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "sync", "time"] }
 
 [build-dependencies]

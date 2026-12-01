@@ -1,12 +1,13 @@
 //! The menu-bar (tray) icon: show history, pause recording, settings, quit.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
+use crate::i18n::{self, Text};
 use crate::shortcuts::Action;
 use crate::updater::{self, Status};
 use crate::{AppState, popup};
@@ -16,6 +17,7 @@ const PAUSE: &str = "pause";
 const SETTINGS: &str = "settings";
 const UPDATE: &str = "update";
 const QUIT: &str = "quit";
+const TRAY_ID: &str = "klipp";
 
 /// Whether a menu-bar icon can be created. On Linux the tray library panics (it
 /// cannot be caught as an error) when no AppIndicator library is installed, so
@@ -40,16 +42,27 @@ pub fn available() -> Result<(), String> {
     Ok(())
 }
 
-/// Menu items whose text or check mark follows the app's state.
+/// Menu items whose text or check mark follows the app's state or language.
 pub struct TrayItems {
     show: MenuItem<Wry>,
     pause: CheckMenuItem<Wry>,
+    settings: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
     /// Absent in a copy that cannot update itself.
     update: Option<MenuItem<Wry>>,
 }
 
-const SHOW_LABEL: &str = "Show Clipboard History";
-const PAUSE_LABEL: &str = "Pause Recording";
+/// The menu-bar icon, with a dot when an update needs the user. macOS gets a
+/// black template image it tints itself; Linux top bars are dark, so white.
+fn icon(attention: bool) -> tauri::Result<Image<'static>> {
+    let bytes: &'static [u8] = match (cfg!(target_os = "macos"), attention) {
+        (true, false) => include_bytes!("../icons/tray.png"),
+        (true, true) => include_bytes!("../icons/tray-update.png"),
+        (false, false) => include_bytes!("../icons/tray-light.png"),
+        (false, true) => include_bytes!("../icons/tray-light-update.png"),
+    };
+    Image::from_bytes(bytes)
+}
 
 /// "Label    ⇧⌘V" when the action has a working shortcut.
 fn with_hint(app: &AppHandle, label: &str, action: Action) -> String {
@@ -66,28 +79,29 @@ fn with_hint(app: &AppHandle, label: &str, action: Action) -> String {
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<AppState>();
+    let lang = i18n::current(app);
     let show = MenuItem::with_id(
         app,
         SHOW,
-        with_hint(app, SHOW_LABEL, Action::ToggleHistory),
+        with_hint(app, &i18n::tr(lang, Text::ShowHistory), Action::ToggleHistory),
         true,
         None::<&str>,
     )?;
     let pause = CheckMenuItem::with_id(
         app,
         PAUSE,
-        with_hint(app, PAUSE_LABEL, Action::PauseRecording),
+        with_hint(app, &i18n::tr(lang, Text::PauseRecording), Action::PauseRecording),
         state.recording.load(Ordering::Relaxed),
         state.paused.load(Ordering::Relaxed),
         None::<&str>,
     )?;
-    let settings = MenuItem::with_id(app, SETTINGS, "Settings…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, QUIT, "Quit Klipp", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, SETTINGS, i18n::tr(lang, Text::Settings), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, i18n::tr(lang, Text::Quit), true, None::<&str>)?;
     let status = updater::status(app);
     let update = if status == updater::Status::Unsupported {
         None
     } else {
-        let (text, enabled) = update_label(&status);
+        let (text, enabled) = update_label(lang, &status);
         Some(MenuItem::with_id(app, UPDATE, text, enabled, None::<&str>)?)
     };
     let separator = PredefinedMenuItem::separator(app)?;
@@ -99,10 +113,24 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     items.push(&separator2);
     items.push(&quit);
     let menu = Menu::with_items(app, &items)?;
-    app.manage(TrayItems { show, pause, update });
+    app.manage(TrayItems {
+        show,
+        pause,
+        settings,
+        quit,
+        update,
+    });
 
-    TrayIconBuilder::with_id("klipp")
-        .icon_templated(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+    let attention = updater::needs_attention(&status);
+    DOT.store(if attention { 2 } else { 1 }, Ordering::Release);
+    let image = icon(attention)?;
+    let builder = TrayIconBuilder::with_id(TRAY_ID);
+    let builder = if cfg!(target_os = "macos") {
+        builder.icon_templated(image)
+    } else {
+        builder.icon(image)
+    };
+    builder
         .tooltip("Klipp")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -131,42 +159,66 @@ pub fn sync_pause(app: &AppHandle, paused: bool) {
     }
 }
 
-/// Updates the shortcut hints after the shortcuts changed in Settings.
+/// Updates the menu's text after the shortcuts or the language changed.
 pub fn refresh(app: &AppHandle) {
+    let lang = i18n::current(app);
     if let Some(items) = app.try_state::<TrayItems>() {
-        let _ = items
-            .show
-            .set_text(with_hint(app, SHOW_LABEL, Action::ToggleHistory));
-        let _ = items
-            .pause
-            .set_text(with_hint(app, PAUSE_LABEL, Action::PauseRecording));
+        let _ = items.show.set_text(with_hint(
+            app,
+            &i18n::tr(lang, Text::ShowHistory),
+            Action::ToggleHistory,
+        ));
+        let _ = items.pause.set_text(with_hint(
+            app,
+            &i18n::tr(lang, Text::PauseRecording),
+            Action::PauseRecording,
+        ));
+        let _ = items.settings.set_text(i18n::tr(lang, Text::Settings));
+        let _ = items.quit.set_text(i18n::tr(lang, Text::Quit));
     }
+    refresh_update(app, &updater::status(app));
 }
 
 /// The update item's text, and whether it can be clicked.
-fn update_label(status: &Status) -> (String, bool) {
+fn update_label(lang: klipp_core::config::Language, status: &Status) -> (String, bool) {
     match status {
-        Status::Checking => ("Checking for Updates…".into(), false),
-        Status::Downloading { version, .. } => (format!("Downloading Klipp {version}…"), false),
-        Status::Installing { version } => (format!("Installing Klipp {version}…"), false),
+        Status::Checking => (i18n::tr(lang, Text::Checking), false),
+        Status::Downloading { version, .. } => (i18n::tr(lang, Text::Downloading(version)), false),
+        Status::Installing { version } => (i18n::tr(lang, Text::Installing(version)), false),
         Status::Available { version } | Status::Downloaded { version } => {
-            (format!("Install Klipp {version}…"), true)
+            (i18n::tr(lang, Text::Install(version)), true)
         }
-        Status::Installed { version } => (format!("Restart to Use Klipp {version}"), true),
+        Status::Installed { version } => (i18n::tr(lang, Text::Restart(version)), true),
         Status::Unsupported | Status::Idle | Status::UpToDate | Status::Failed { .. } => {
-            ("Check for Updates…".into(), true)
+            (i18n::tr(lang, Text::CheckForUpdates), true)
         }
     }
 }
 
-/// Follows the update status in the menu.
+/// Whether the icon shows the update dot: 0 not drawn yet, 1 no, 2 yes. The
+/// icon is replaced only when this changes, not on every download percent.
+static DOT: AtomicU8 = AtomicU8::new(0);
+
+/// Follows the update status in the menu and in the icon's dot.
 pub fn refresh_update(app: &AppHandle, status: &Status) {
+    let lang = i18n::current(app);
     if let Some(update) = app
         .try_state::<TrayItems>()
         .and_then(|items| items.update.clone())
     {
-        let (text, enabled) = update_label(status);
+        let (text, enabled) = update_label(lang, status);
         let _ = update.set_text(text);
         let _ = update.set_enabled(enabled);
+    }
+    let attention = updater::needs_attention(status);
+    if DOT.swap(if attention { 2 } else { 1 }, Ordering::AcqRel) == if attention { 2 } else { 1 } {
+        return;
+    }
+    if let (Some(tray), Ok(image)) = (app.tray_by_id(TRAY_ID), icon(attention)) {
+        let _ = if cfg!(target_os = "macos") {
+            tray.set_icon_templated(Some(image))
+        } else {
+            tray.set_icon(Some(image))
+        };
     }
 }

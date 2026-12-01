@@ -6,6 +6,7 @@
 // textContent, never as HTML.
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+const { t } = window.klippI18n;
 
 const IS_MAC = /Mac OS X|Macintosh/.test(navigator.userAgent);
 // The glass look needs macOS; everything else gets the solid styling (see style.css).
@@ -96,13 +97,9 @@ function showError(err) {
   errorBox.hidden = false;
 }
 
-function ago(ms) {
-  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return "Just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 2 * 86400) return "Yesterday";
-  return new Date(ms).toLocaleDateString();
+/** Numbers in the UI language, e.g. 1,234 or 1.234. */
+function num(n) {
+  return n.toLocaleString(window.klippI18n.locale());
 }
 
 function selectedIndex() {
@@ -110,7 +107,8 @@ function selectedIndex() {
 }
 
 function toggleShortcut() {
-  return appStatus.shortcuts.find((s) => s.action === "Show or hide history")?.keys;
+  // `action` is the stable id where the app sends one, else the English label.
+  return appStatus.shortcuts.find((s) => s.action === "toggle_history" || s.action === "Show or hide history")?.keys;
 }
 
 function iconButton(kind, icon, label, onClick) {
@@ -137,14 +135,14 @@ function renderEmptyState() {
   if (!show) return;
   const [title, sub] = empty.children;
   if (query) {
-    title.textContent = "No matches";
-    sub.textContent = "Try a different word.";
+    title.textContent = t("popup.empty.noMatches");
+    sub.textContent = t("popup.empty.tryOther");
   } else {
     const keys = toggleShortcut();
-    title.textContent = "Nothing copied yet";
+    title.textContent = t("popup.empty.nothing");
     sub.textContent = keys
-      ? `Copy text with ${MOD}C. Open Klipp with ${keys} to paste it later.`
-      : `Copy text with ${MOD}C, then open Klipp from the menu bar to paste it later.`;
+      ? t("popup.empty.withShortcut", { copy: `${MOD}C`, keys })
+      : t("popup.empty.withoutShortcut", { copy: `${MOD}C` });
   }
 }
 
@@ -161,26 +159,28 @@ function hintSpans(parts) {
 
 function renderHints() {
   const inList = document.activeElement === list;
-  const action = canPaste() ? "Paste" : "Copy";
+  const paste = canPaste();
+  const action = t(paste ? "popup.hint.paste" : "popup.hint.copy");
+  const copy = t("popup.hint.copy");
   const current = entries[selectedIndex()];
   const formatted = Boolean(current?.hasFormatting) && preview.hidden;
   let parts;
   if (!preview.hidden) {
-    parts = [["↵", action], [`${MOD}↵`, "Copy"], ["Space", "Close preview"]];
+    parts = [["↵", action], [`${MOD}↵`, copy], ["Space", t("popup.hint.closePreview")]];
   } else if (formatted) {
-    parts = [["↵", `${action} formatted`], [`${MOD}↵`, "Copy"]];
+    parts = [["↵", t(paste ? "popup.hint.pasteFormatted" : "popup.hint.copyFormatted")], [`${MOD}↵`, copy]];
   } else if (inList) {
-    parts = [["↑↓", "Select"], ["↵", action], ["Space", "Preview"], ["P", "Pin"]];
+    parts = [["↑↓", t("popup.hint.select")], ["↵", action], ["Space", t("popup.hint.preview")], ["P", t("popup.hint.pin")]];
   } else {
-    parts = [["↓", "Browse"], ["↵", action], [`${MOD}1–9`, "Quick " + action.toLowerCase()]];
+    parts = [["↓", t("popup.hint.browse")], ["↵", action], [`${MOD}1–9`, t(paste ? "popup.hint.quickPaste" : "popup.hint.quickCopy")]];
   }
   hints.replaceChildren(...hintSpans(parts));
   hintsExtra.hidden = !formatted;
   if (formatted) {
     hintsExtra.replaceChildren(
       ...hintSpans([
-        ["⇧↵", `${action} as plain text`],
-        ["Space", "Preview"],
+        ["⇧↵", t(paste ? "popup.hint.pastePlain" : "popup.hint.copyPlain")],
+        ["Space", t("popup.hint.preview")],
       ]),
     );
   }
@@ -211,10 +211,10 @@ function render() {
       li.classList.add("image-entry");
       const title = document.createElement("div");
       title.className = "text single";
-      title.textContent = "Image";
+      title.textContent = t("popup.entry.image");
       const dims = document.createElement("div");
       dims.className = "meta";
-      dims.textContent = `Image · ${e.imageWidth}×${e.imageHeight}`;
+      dims.textContent = t("popup.entry.imageSize", { width: e.imageWidth, height: e.imageHeight });
       body.append(title, dims, metaLine(e, []));
       const summary = document.createElement("div");
       summary.className = "image-summary";
@@ -225,20 +225,23 @@ function render() {
       text.className = "text";
       text.textContent = e.preview.replace(/^\s+/, "") + (e.truncated ? "…" : "");
       const extra = [];
-      if (e.hasFormatting) extra.push("Formatted");
-      else if (e.truncated) extra.push(`${e.charCount.toLocaleString()} chars`);
+      if (e.hasFormatting) extra.push(t("popup.entry.formatted"));
+      else if (e.truncated) extra.push(t("popup.entry.chars", { count: num(e.charCount) }));
       body.append(text, metaLine(e, extra));
-      if (e.hasFormatting) li.title = "Original formatting will be pasted. Press Shift+Enter for plain text.";
+      if (e.hasFormatting) li.title = t("popup.entry.formattedTitle");
       li.append(ordinal, body);
     }
 
-    const pin = iconButton("pin", e.pinned ? "pinFilled" : "pinOutline", e.pinned ? "Unpin" : "Pin", () =>
-      togglePin(e),
+    const pin = iconButton(
+      "pin",
+      e.pinned ? "pinFilled" : "pinOutline",
+      t(e.pinned ? "popup.entry.unpin" : "popup.entry.pin"),
+      () => togglePin(e),
     );
     pin.setAttribute("aria-pressed", String(e.pinned));
     const actions = document.createElement("div");
     actions.className = "actions";
-    actions.append(pin, iconButton("delete", "trash", "Delete", () => deleteEntry(e)));
+    actions.append(pin, iconButton("delete", "trash", t("popup.entry.delete"), () => deleteEntry(e)));
 
     li.append(actions);
     li.addEventListener("click", (ev) => activate(e, { paste: canPaste(), plain: ev.shiftKey }));
@@ -263,12 +266,12 @@ function metaLine(e, extra) {
     badge.className = "pin-badge";
     badge.innerHTML = ICONS.pinFilled;
     badge.setAttribute("role", "img");
-    badge.setAttribute("aria-label", "Pinned");
+    badge.setAttribute("aria-label", t("popup.entry.pinned"));
     meta.append(badge);
   }
   const time = document.createElement("span");
   time.className = "fixed";
-  time.textContent = [ago(e.lastUsedAt), ...extra].join(" · ");
+  time.textContent = [window.klippI18n.ago(e.lastUsedAt), ...extra].join(" · ");
   meta.append(time);
   if (e.sourceName) {
     const dot = document.createElement("span");
@@ -276,8 +279,8 @@ function metaLine(e, extra) {
     dot.textContent = "·";
     const source = document.createElement("span");
     source.className = "source";
-    source.textContent = `from ${e.sourceName}`;
-    source.title = `from ${e.sourceName}`;
+    source.textContent = t("popup.entry.from", { name: e.sourceName });
+    source.title = source.textContent;
     meta.append(dot, source);
   }
   return meta;
@@ -328,7 +331,13 @@ function naturalHeight() {
   } else {
     content = outer(empty) + outer(errorBox) + 24;
   }
-  return outer(document.querySelector("header")) + outer(banner) + content + outer(document.querySelector("footer"));
+  return (
+    outer(document.querySelector("header")) +
+    outer(banner) +
+    content +
+    outer($("update-strip")) +
+    outer(document.querySelector("footer"))
+  );
 }
 
 /** Sizes the window to its content: whenever the popup is closed (so it opens at
@@ -412,7 +421,7 @@ async function activate(e, { paste, plain = false }) {
   activating = true;
   try {
     const reply = await invoke("paste_entry", { id: e.id, autoPaste: paste, plain });
-    announce(String(reply).startsWith("pasting") ? "Pasted" : "Copied");
+    announce(t(String(reply).startsWith("pasting") ? "popup.announce.pasted" : "popup.announce.copied"));
   } catch (err) {
     showError(err);
   } finally {
@@ -428,7 +437,7 @@ async function togglePin(e) {
   const pinned = !e.pinned;
   try {
     await invoke("set_pinned", { id: e.id, pinned });
-    announce(pinned ? "Pinned" : "Unpinned");
+    announce(t(pinned ? "popup.announce.pinned" : "popup.announce.unpinned"));
   } catch (err) {
     showError(err);
   }
@@ -445,11 +454,11 @@ async function deleteEntry(e) {
   }
   try {
     const deleted = await invoke("delete_entry", { id: e.id });
-    if (deleted) showToast("Deleted", true);
+    if (deleted) showToast(t("popup.toast.deleted"), true);
   } catch (err) {
     if (wasSelected) selectedId = e.id;
     showError(err);
-    showToast("Couldn't delete this entry.", false);
+    showToast(t("popup.toast.deleteFailed"), false);
   }
 }
 
@@ -464,7 +473,7 @@ function showToast(text, withUndo) {
   toast.querySelector("kbd").hidden = !withUndo;
   toast.hidden = false;
   document.body.classList.add("has-toast");
-  announce(withUndo ? `${text}. Press ${MOD}Z to undo.` : text);
+  announce(withUndo ? t("popup.toast.undoHint", { text, keys: `${MOD}Z` }) : text);
   toastTimer = setTimeout(hideToast, withUndo ? UNDO_MS : 1500);
 }
 
@@ -480,7 +489,7 @@ async function undoDelete() {
     selectedId = id;
     followTop = false;
     await refresh();
-    showToast(entries.some((x) => x.id === id) ? "Restored" : "Restored · Hidden by search", false);
+    showToast(t(entries.some((x) => x.id === id) ? "popup.toast.restored" : "popup.toast.restoredHidden"), false);
   } catch (err) {
     showToast(String(err), false);
   }
@@ -499,12 +508,13 @@ async function openPreview(e) {
   preview.hidden = false;
   list.hidden = true;
   empty.hidden = true;
-  previewTitle.textContent =
-    e.kind === "image" ? "Image preview" : e.hasFormatting ? "Formatted text preview" : "Text preview";
+  previewTitle.textContent = t(
+    e.kind === "image" ? "popup.preview.image" : e.hasFormatting ? "popup.preview.formatted" : "popup.preview.text",
+  );
   previewMeta.replaceChildren();
   previewBody.classList.remove("monospace", "actual-size");
   previewMono.setAttribute("aria-pressed", "false");
-  previewBody.textContent = "Loading preview…";
+  previewBody.textContent = t("popup.preview.loading");
   previewMono.hidden = e.kind === "image";
   previewZoom.hidden = e.kind !== "image";
   renderHints();
@@ -513,17 +523,24 @@ async function openPreview(e) {
   try {
     const p = await invoke("entry_preview", { id: e.id });
     if (mine !== session || previewId !== e.id) return;
-    const when = new Date(p.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    const line1 = [p.sourceName ? `from ${p.sourceName}` : null, when].filter(Boolean).join(" · ");
+    const when = new Date(p.createdAt).toLocaleString(window.klippI18n.locale(), {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    const line1 = [p.sourceName ? t("popup.entry.from", { name: p.sourceName }) : null, when]
+      .filter(Boolean)
+      .join(" · ");
     const kindText =
       p.kind === "image"
         ? `${p.imageWidth}×${p.imageHeight} · PNG`
-        : `${p.charCount.toLocaleString()} characters · ${p.hasFormatting ? "Formatted" : "Plain text"}`;
-    const line2 = [kindText, e.pinned ? "Pinned" : null].filter(Boolean).join(" · ");
+        : `${t("popup.preview.characters", { count: num(p.charCount) })} · ${t(
+            p.hasFormatting ? "popup.preview.formattedKind" : "popup.preview.plainKind",
+          )}`;
+    const line2 = [kindText, e.pinned ? t("popup.entry.pinned") : null].filter(Boolean).join(" · ");
     previewMeta.replaceChildren(
-      ...[line1, line2].map((t) => {
+      ...[line1, line2].map((line) => {
         const d = document.createElement("div");
-        d.textContent = t;
+        d.textContent = line;
         return d;
       }),
     );
@@ -531,7 +548,7 @@ async function openPreview(e) {
     if (p.kind === "image" && p.image) {
       const img = document.createElement("img");
       img.className = "preview-image";
-      img.alt = `Image, ${p.imageWidth} by ${p.imageHeight} pixels`;
+      img.alt = t("popup.preview.imageAlt", { width: p.imageWidth, height: p.imageHeight });
       img.src = p.image;
       previewBody.classList.toggle("actual-size", previewZoom.dataset.mode === "actual");
       previewBody.append(img);
@@ -539,7 +556,7 @@ async function openPreview(e) {
       if (p.hasFormatting) {
         const note = document.createElement("p");
         note.className = "preview-note";
-        note.textContent = "Text preview. Original formatting is preserved on paste.";
+        note.textContent = t("popup.preview.formattedNote");
         previewBody.append(note);
       }
       const text = document.createElement("div");
@@ -548,7 +565,7 @@ async function openPreview(e) {
       previewBody.append(text);
     }
   } catch {
-    if (mine === session) previewBody.textContent = "Couldn't load this entry.";
+    if (mine === session) previewBody.textContent = t("popup.preview.failed");
   }
 }
 
@@ -569,7 +586,7 @@ previewMono.addEventListener("click", () => {
 previewZoom.addEventListener("click", () => {
   const actual = previewZoom.dataset.mode !== "actual";
   previewZoom.dataset.mode = actual ? "actual" : "fit";
-  previewZoom.textContent = actual ? "Fit" : "100%";
+  previewZoom.textContent = actual ? t("popup.preview.fit") : "100%";
   previewBody.classList.toggle("actual-size", actual);
 });
 
@@ -726,8 +743,8 @@ async function openConfirm() {
     showError(err);
     return;
   }
-  $("confirm-text").textContent = `Delete ${n} unpinned ${n === 1 ? "item" : "items"}? Pinned items stay.`;
-  $("confirm-ok").textContent = `Clear ${n}`;
+  $("confirm-text").textContent = t(n === 1 ? "popup.clear.confirm.one" : "popup.clear.confirm.other", { count: num(n) });
+  $("confirm-ok").textContent = t("popup.clear.okCount", { count: num(n) });
   $("confirm-ok").disabled = n === 0;
   footerNormal.hidden = true;
   confirmClear.hidden = false;
@@ -748,7 +765,7 @@ $("confirm-ok").addEventListener("click", async () => {
   closeConfirm();
   try {
     const removed = await invoke("clear_history", { keepPinned: true });
-    announce(`Deleted ${removed} entries`);
+    announce(t(removed === 1 ? "popup.announce.cleared.one" : "popup.announce.cleared.other", { count: num(removed) }));
   } catch (err) {
     showError(err);
   }
@@ -762,10 +779,10 @@ function bannerItem(title, sub, action) {
   item.className = "banner-item";
   const copy = document.createElement("div");
   copy.className = "banner-copy";
-  const t = document.createElement("div");
-  t.className = "banner-title";
-  t.textContent = title;
-  copy.append(t);
+  const heading = document.createElement("div");
+  heading.className = "banner-title";
+  heading.textContent = title;
+  copy.append(heading);
   if (sub) {
     const s = document.createElement("div");
     s.className = "banner-sub";
@@ -799,8 +816,8 @@ function renderStatus() {
   const warnings = st.problems.map((p) => bannerItem(p));
   if (st.needsAccessibility) {
     warnings.push(
-      bannerItem("Couldn’t paste", `The entry is copied; press ${MOD}V. Klipp needs the Accessibility permission.`, {
-        label: "Enable…",
+      bannerItem(t("popup.banner.pasteFailed"), t("popup.banner.pasteFailedSub", { paste: `${MOD}V` }), {
+        label: t("popup.banner.enable"),
         run: openSettings,
       }),
     );
@@ -808,18 +825,23 @@ function renderStatus() {
   const notes = [];
   if (st.paused) {
     notes.push(
-      bannerItem("Recording paused", "New copies are not saved.", {
-        label: "Resume",
+      bannerItem(t("popup.banner.paused"), t("popup.banner.pausedSub"), {
+        label: t("popup.banner.resume"),
         run: () => invoke("set_recording_paused", { paused: false }).catch(showError),
       }),
     );
   } else if (!st.recording && st.problems.length === 0) {
-    notes.push(bannerItem("Recording is off"));
+    notes.push(bannerItem(t("popup.banner.recordingOff")));
   }
   if (st.platform === "macos" && !st.canPaste && !st.needsAccessibility) {
-    notes.push(bannerItem("Automatic paste is off", `↵ copies · paste with ${MOD}V`, { label: "Enable…", run: openSettings }));
+    notes.push(
+      bannerItem(t("popup.banner.autoPasteOff"), t("popup.banner.autoPasteOffMac", { paste: `${MOD}V` }), {
+        label: t("popup.banner.enable"),
+        run: openSettings,
+      }),
+    );
   } else if (st.platform === "linux" && !st.canPaste) {
-    notes.push(bannerItem("Automatic paste is off", "↵ copies · paste with Ctrl+V. On Wayland, install wtype or ydotool."));
+    notes.push(bannerItem(t("popup.banner.autoPasteOff"), t("popup.banner.autoPasteOffLinux")));
   }
   const items = warnings.length ? warnings : notes;
   banner.classList.toggle("warning", warnings.length > 0);
@@ -828,10 +850,23 @@ function renderStatus() {
   renderHints();
 }
 
+// The static markup is translated once, from the first status; a later change of
+// language reloads the page ("language-changed").
+let languageApplied = false;
+function applyLanguage(language) {
+  if (languageApplied) return;
+  languageApplied = true;
+  window.klippI18n.setLanguage(language);
+  window.klippI18n.apply();
+  // The update notice may have been drawn before the language was known.
+  renderUpdateStrip();
+}
+
 let statusLoaded = false;
 async function showStatus() {
   try {
     appStatus = await invoke("app_status");
+    applyLanguage(appStatus.language);
     // The popup may have been opened before this script was listening for
     // "popup-opened" (at launch); take the real state from the app once.
     if (!statusLoaded) {
@@ -863,7 +898,64 @@ $("setup-skip").addEventListener("click", () => {
 
 // --- start ---------------------------------------------------------------------
 
+// --- update needs the user --------------------------------------------------------
+
+// An update waits for the user (found with automatic updates off, or a package
+// that needs a password): say so above the footer. Hiding it lasts for that
+// version and state; the menu-bar dot and Settings still show it.
+const UPDATE_HIDDEN_KEY = "klipp.updateHidden";
+let updateStatus = null;
+
+function updateNoticeId(s) {
+  return s && (s.state === "available" || s.state === "downloaded") ? `${s.state}:${s.version}` : null;
+}
+
+function renderUpdateStrip() {
+  const id = updateNoticeId(updateStatus);
+  let hidden = null;
+  try {
+    hidden = localStorage.getItem(UPDATE_HIDDEN_KEY);
+  } catch {
+    // Storage unavailable: the notice shows until the update is handled.
+  }
+  const strip = $("update-strip");
+  const show = id !== null && hidden !== id;
+  if (show) {
+    const key = updateStatus.state === "available" ? "popup.update.available" : "popup.update.downloaded";
+    $("update-strip-text").textContent = t(key, { version: updateStatus.version });
+    $("update-strip-action").textContent = t("popup.update.install");
+  }
+  if (strip.hidden !== !show) {
+    strip.hidden = !show;
+    fitPending = true;
+    fitWindow();
+  }
+}
+
+$("update-strip-action").addEventListener("click", () => invoke("update_action").catch(showError));
+$("update-strip-dismiss").addEventListener("click", () => {
+  try {
+    localStorage.setItem(UPDATE_HIDDEN_KEY, updateNoticeId(updateStatus) ?? "");
+  } catch {
+    // Storage unavailable: hide it for now anyway.
+  }
+  $("update-strip").hidden = true;
+  fitPending = true;
+  fitWindow();
+});
+listen("update-status", (ev) => {
+  updateStatus = ev.payload;
+  renderUpdateStrip();
+});
+invoke("update_status")
+  .then((s) => {
+    updateStatus = s;
+    renderUpdateStrip();
+  })
+  .catch(() => {});
+
 listen("history-changed", refresh);
+listen("language-changed", () => location.reload());
 listen("status-changed", showStatus);
 // Each time the popup opens: fresh search, newest entry selected, typing goes to search.
 listen("popup-opened", () => {

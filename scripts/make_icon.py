@@ -17,6 +17,7 @@ Usage:
   python3 scripts/make_icon.py --all app/icons   # every PNG Tauri needs, plus an
                                                  # .iconset folder for `iconutil`
   python3 scripts/make_icon.py --tray OUT.png    # 44 px menu-bar template icon
+  python3 scripts/make_icon.py --trays DIR       # every menu-bar variant (update dot, Linux white)
 """
 
 import math
@@ -274,8 +275,12 @@ def draw(size):
             + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
 
 
-def draw_tray(size=44):
+def draw_tray(size=44, badge=False, ink=(0, 0, 0)):
     """Menu-bar icon: a clipboard with a sheet behind it, as 1.5 pt outlines.
+
+    With `badge`, a 4 pt dot at the top right says an update needs attention; a
+    1 pt clear halo keeps it apart from the outline. `ink` is the colour: black
+    for macOS (a template image it tints itself), white for Linux top bars.
 
     Drawn on a 22 pt canvas (44 px at 2x), black on transparent: macOS treats it as
     a template image and tints it for light, dark and highlighted menu bars. The
@@ -304,7 +309,11 @@ def draw_tray(size=44):
         front_part = ring(front, x, y) * (1 - coverage(cd - gap + 1, k))
         clip_part = ring(clip, x, y)
         mark = max(coverage(line.sdf(x, y)[0], k) for line in lines)
-        return clamp01(max(back_part, front_part, clip_part, mark))
+        art = clamp01(max(back_part, front_part, clip_part, mark))
+        if badge:
+            dot = math.hypot(x - 36.0, y - 10.0) - 4.0
+            art = max(art * (1 - coverage(dot - 2.0, k)), coverage(dot, k))
+        return art
 
     rows = []
     for py in range(size):
@@ -316,7 +325,7 @@ def draw_tray(size=44):
                     x = ((px * ss + sx) + 0.5) / k
                     y = ((py * ss + sy) + 0.5) / k
                     a += alpha_at(x, y)
-            row += bytes((0, 0, 0, round(255 * a / (ss * ss))))
+            row += bytes((*ink, round(255 * a / (ss * ss))))
         rows.append(bytes(row))
 
     def chunk(kind, data):
@@ -355,6 +364,17 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3 and sys.argv[1] == "--tray":
         with open(sys.argv[2], "wb") as f:
             f.write(draw_tray())
+    elif len(sys.argv) == 3 and sys.argv[1] == "--trays":
+        # Every menu-bar variant into one folder: black (macOS template) and white
+        # (Linux), each plain and with the update dot.
+        for name, badge, ink in (
+            ("tray.png", False, (0, 0, 0)),
+            ("tray-update.png", True, (0, 0, 0)),
+            ("tray-light.png", False, (255, 255, 255)),
+            ("tray-light-update.png", True, (255, 255, 255)),
+        ):
+            with open(os.path.join(sys.argv[2], name), "wb") as f:
+                f.write(draw_tray(badge=badge, ink=ink))
     elif len(sys.argv) == 3:
         with open(sys.argv[1], "wb") as f:
             f.write(draw(int(sys.argv[2])))

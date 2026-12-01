@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod i18n;
 mod ipc_server;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -156,6 +157,8 @@ struct Status {
     popup_open: bool,
     shortcuts: Vec<ShortcutView>,
     problems: Vec<String>,
+    /// "en" or "vi": the language the window shows.
+    language: &'static str,
 }
 
 #[derive(Serialize)]
@@ -231,13 +234,14 @@ fn app_status(app: AppHandle, state: State<'_, AppState>) -> Status {
             .map(|list| {
                 list.iter()
                     .map(|r| ShortcutView {
-                        action: r.action.label(),
+                        action: r.action.config_name(),
                         keys: r.display.clone(),
                     })
                     .collect()
             })
             .unwrap_or_default(),
         problems: state.problems.lock().map(|p| p.clone()).unwrap_or_default(),
+        language: i18n::current(&app).code(),
     }
 }
 
@@ -889,6 +893,7 @@ fn main() {
             settings::set_poll_interval,
             settings::set_launch_at_login,
             settings::set_auto_update,
+            settings::set_language,
             updater::update_status,
             updater::update_action,
             settings::running_apps,

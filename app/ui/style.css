@@ -283,6 +283,32 @@ body.has-toast #list { padding-bottom: 56px; }
 
 /* --- footer ---------------------------------------------------------------- */
 
+/* An update that needs the user: one quiet line above the footer. */
+.update-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px 0 12px;
+  border-top: 1px solid var(--separator);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text);
+}
+.update-strip[hidden] { display: none; }
+.update-dot { flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--focus); }
+.update-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update-strip button {
+  flex-shrink: 0;
+  height: 22px;
+  font: inherit;
+  border-radius: var(--radius-capsule);
+  cursor: pointer;
+}
+.update-action { padding: 0 10px; border: 0; background: var(--focus); color: #fff; font-weight: 600; }
+.update-dismiss { width: 22px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 15px; }
+.update-dismiss:hover { background: var(--hover); color: var(--text); }
+
 footer {
   min-height: 36px;
   padding: 4px 12px;

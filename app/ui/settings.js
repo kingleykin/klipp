@@ -1,6 +1,7 @@
 // Klipp Settings window. Every change goes through a Rust command that applies and
 // saves it; the page only shows what the app confirmed.
 const { invoke } = window.__TAURI__.core;
+const { t } = window.klippI18n;
 
 const IS_MAC = /Mac OS X|Macintosh/.test(navigator.userAgent);
 document.documentElement.dataset.platform = IS_MAC ? "macos" : "linux";
@@ -8,6 +9,17 @@ const PANE_KEY = "klipp.settingsPane";
 const $ = (id) => document.getElementById(id);
 
 let settings = null;
+
+/** Numbers in the UI language, e.g. 10,000 or 10.000. */
+function num(n) {
+  return n.toLocaleString(window.klippI18n.locale());
+}
+
+/** `key` translated, or `fallback` when no dictionary has it. */
+function tOr(key, fallback) {
+  const text = t(key);
+  return text === key ? fallback : text;
+}
 
 // --- navigation ------------------------------------------------------------------
 
@@ -43,12 +55,10 @@ function sayBriefly(id, text) {
 
 // --- shortcuts -------------------------------------------------------------------
 
-const HELP = {
-  toggle_history: "Open or close the history popup.",
-  paste_plain_last: "Paste the newest entry as plain text without opening history.",
-  pause_recording: "Stop or resume saving new copies.",
-  clear_history: "Ask before clearing. Pinned items stay.",
-};
+/** What a shortcut does, by its stable action id. */
+const helpFor = (action) => tOr(`shortcut.help.${action}`, "");
+/** The shortcut's name by its action id; the app's English label for an unknown id. */
+const labelFor = (s) => tOr(`shortcut.label.${s.action}`, s.label);
 
 // KeyboardEvent.code → Klipp key name. Codes do not depend on the keyboard layout.
 function keyName(code) {
@@ -98,9 +108,9 @@ function stopRecording(restore) {
   recording = null;
   r.button.classList.remove("recording");
   if (restore) {
-    r.button.textContent = r.previous ?? "Record shortcut";
+    r.button.textContent = r.previous ?? t("settings.shortcuts.record");
     r.button.classList.toggle("unassigned", !r.previous);
-    r.helper.textContent = HELP[r.action];
+    r.helper.textContent = helpFor(r.action);
     r.helper.classList.remove("error");
   }
   invoke("suspend_shortcuts", { suspended: false }).catch(() => {});
@@ -111,8 +121,8 @@ async function startRecording(action, button, helper) {
   recording = { action, button, helper, previous: button.classList.contains("unassigned") ? null : button.textContent };
   button.classList.add("recording");
   button.classList.remove("conflict", "saved", "unassigned");
-  button.textContent = "Press shortcut…";
-  helper.textContent = "Esc cancels · Klipp shortcuts are temporarily off.";
+  button.textContent = t("settings.shortcuts.press");
+  helper.textContent = t("settings.shortcuts.recordingHelp");
   helper.classList.remove("error");
   await invoke("suspend_shortcuts", { suspended: true }).catch(() => {});
 }
@@ -138,22 +148,22 @@ document.addEventListener(
     if (!key) {
       // Only modifiers so far: show them live.
       const mods = modifierSymbols(ev);
-      r.button.textContent = mods ? mods + (IS_MAC ? "…" : "+…") : "Press shortcut…";
+      r.button.textContent = mods ? mods + (IS_MAC ? "…" : "+…") : t("settings.shortcuts.press");
       return;
     }
     recording = null;
     r.button.classList.remove("recording");
     r.button.textContent = modifierSymbols(ev) + (IS_MAC ? "" : "+") + key;
-    r.helper.textContent = "Checking shortcut…";
+    r.helper.textContent = t("settings.shortcuts.checking");
     r.button.disabled = true;
     try {
       const shown = await invoke("set_shortcut", { action: r.action, keys: spec(ev, key) });
-      r.button.textContent = shown ?? "Record shortcut";
+      r.button.textContent = shown ?? t("settings.shortcuts.record");
       r.button.classList.add("saved");
-      r.helper.textContent = "Saved";
+      r.helper.textContent = t("settings.saved");
       setTimeout(() => {
         r.button.classList.remove("saved");
-        r.helper.textContent = HELP[r.action];
+        r.helper.textContent = helpFor(r.action);
       }, 2000);
     } catch (err) {
       r.button.classList.add("conflict");
@@ -163,7 +173,7 @@ document.addEventListener(
       setTimeout(() => {
         r.button.classList.remove("conflict");
         r.button.removeAttribute("aria-invalid");
-        r.button.textContent = r.previous ?? "Record shortcut";
+        r.button.textContent = r.previous ?? t("settings.shortcuts.record");
         r.button.classList.toggle("unassigned", !r.previous);
       }, 2500);
     } finally {
@@ -184,25 +194,25 @@ function renderSystemShortcuts() {
       row.className = "row";
       const label = document.createElement("span");
       label.className = "row-label";
-      label.textContent = s.label;
+      label.textContent = labelFor(s);
       const keys = document.createElement("span");
       keys.className = "helper";
-      keys.textContent = bound.get(s.action) ?? (s.keys ? "Not set up yet" : "Not set");
+      keys.textContent =
+        bound.get(s.action) ?? t(s.keys ? "settings.shortcuts.notSetUp" : "settings.shortcuts.notSet");
       row.append(label, keys);
       return row;
     });
   const note = document.createElement("p");
   note.className = "helper";
   note.style.padding = "12px";
-  note.textContent =
-    "On Wayland your desktop manages global shortcuts. It asked you to confirm Klipp's the first time; change them there.";
+  note.textContent = t("settings.shortcuts.waylandNote");
   const button = document.createElement("button");
   button.type = "button";
   button.className = "secondary";
   button.style.margin = "0 12px 12px";
-  button.textContent = bound.size ? "Change in System Settings…" : "Set Up in System Settings…";
+  button.textContent = t(bound.size ? "settings.shortcuts.changeInSystem" : "settings.shortcuts.setUpInSystem");
   button.addEventListener("click", async () => {
-    say("shortcuts-status", "Opening…");
+    say("shortcuts-status", t("settings.shortcuts.opening"));
     try {
       await invoke("configure_system_shortcuts");
       say("shortcuts-status", "");
@@ -221,10 +231,7 @@ function renderSystemShortcuts() {
     const warning = document.createElement("p");
     warning.className = "notice warning";
     warning.style.margin = "0 12px 12px";
-    warning.textContent =
-      `Your input method (${settings.inputMethod}) may catch ${keys} while you type in a text field. ` +
-      "Some input methods, Vietnamese ones for example, then type a letter and the history does not open. " +
-      "Switch to your plain keyboard layout (Super+Space) first, or set a shortcut with Alt or Ctrl, such as Super+Alt+V, in System Settings.";
+    warning.textContent = t("settings.shortcuts.inputMethodWarning", { inputMethod: settings.inputMethod, keys });
     extra.push(warning);
   }
   $("shortcut-rows").replaceChildren(...rows, note, ...extra, button);
@@ -243,25 +250,25 @@ function renderShortcuts() {
     controls.className = "shortcut-controls";
     const label = document.createElement("span");
     label.className = "row-label";
-    label.textContent = s.label;
+    label.textContent = labelFor(s);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "recorder" + (s.keys ? "" : " unassigned");
-    button.textContent = s.keys ?? "Record shortcut";
-    button.setAttribute("aria-label", `Change shortcut for ${s.label}`);
+    button.textContent = s.keys ?? t("settings.shortcuts.record");
+    button.setAttribute("aria-label", t("settings.shortcuts.changeFor", { label: labelFor(s) }));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "remove";
-    remove.textContent = "Remove";
+    remove.textContent = t("settings.remove");
     remove.disabled = !s.keys;
     const helper = document.createElement("p");
     helper.className = "helper";
-    helper.textContent = HELP[s.action] ?? "";
+    helper.textContent = helpFor(s.action);
     button.addEventListener("click", () => startRecording(s.action, button, helper));
     remove.addEventListener("click", async () => {
       try {
         await invoke("set_shortcut", { action: s.action, keys: null });
-        helper.textContent = "Shortcut removed.";
+        helper.textContent = t("settings.shortcuts.removed");
         await load();
       } catch (err) {
         helper.textContent = String(err);
@@ -279,7 +286,7 @@ $("restore-defaults").addEventListener("click", async () => {
   try {
     await invoke("restore_default_shortcuts");
     await load();
-    sayBriefly("shortcuts-status", "Default shortcuts restored.");
+    sayBriefly("shortcuts-status", t("settings.shortcuts.restored"));
   } catch (err) {
     say("shortcuts-status", String(err), true);
   }
@@ -301,7 +308,7 @@ async function commitLimit() {
   const n = parseWhole(maxItems, 1, settings.maxItemsLimit);
   if (n === null) {
     maxItems.setAttribute("aria-invalid", "true");
-    say("history-status", "Enter a whole number from 1 to 10,000.", true);
+    say("history-status", t("settings.history.maxItemsInvalid", { max: num(settings.maxItemsLimit) }), true);
     return;
   }
   maxItems.removeAttribute("aria-invalid");
@@ -309,10 +316,12 @@ async function commitLimit() {
   const removes = await invoke("count_over_limit", { maxItems: n }).catch(() => 0);
   if (removes > 0) {
     pendingLimit = n;
-    $("limit-confirm-title").textContent = `Keep ${n.toLocaleString()} unpinned items?`;
-    $("limit-confirm-text").textContent =
-      `This removes ${removes.toLocaleString()} older ${removes === 1 ? "item" : "items"}. Pinned items stay.`;
-    $("limit-ok").textContent = `Keep ${n.toLocaleString()}`;
+    $("limit-confirm-title").textContent = t("settings.history.limitTitle", { count: num(n) });
+    $("limit-confirm-text").textContent = t(
+      removes === 1 ? "settings.history.limitText.one" : "settings.history.limitText.other",
+      { count: num(removes) },
+    );
+    $("limit-ok").textContent = t("settings.history.limitOk", { count: num(n) });
     $("limit-confirm").hidden = false;
     $("limit-cancel").focus();
     return;
@@ -324,7 +333,7 @@ async function saveLimit(n) {
   try {
     await invoke("set_max_items", { maxItems: n });
     settings.maxItems = n;
-    sayBriefly("history-status", "Saved");
+    sayBriefly("history-status", t("settings.saved"));
   } catch (err) {
     say("history-status", String(err), true);
     maxItems.value = settings.maxItems;
@@ -356,7 +365,7 @@ async function commitPoll() {
   const n = parseWhole(poll, 50, 5000);
   if (n === null) {
     poll.setAttribute("aria-invalid", "true");
-    say("history-status", "Enter a whole number from 50 to 5,000.", true);
+    say("history-status", t("settings.history.pollInvalid"), true);
     return;
   }
   poll.removeAttribute("aria-invalid");
@@ -364,7 +373,7 @@ async function commitPoll() {
   try {
     await invoke("set_poll_interval", { ms: n });
     settings.pollIntervalMs = n;
-    sayBriefly("history-status", "Saved. Applies after Klipp restarts.");
+    sayBriefly("history-status", t("settings.history.savedRestart"));
   } catch (err) {
     say("history-status", String(err), true);
   }
@@ -374,13 +383,29 @@ poll.addEventListener("blur", commitPoll);
 
 // --- general ---------------------------------------------------------------------
 
+$("language").addEventListener("change", async (ev) => {
+  const wanted = ev.target.value;
+  say("general-status", t("settings.saving"));
+  try {
+    const resolved = await invoke("set_language", { language: wanted });
+    settings.languageSetting = wanted;
+    sayBriefly("general-status", t("settings.saved"));
+    // The app also sends "language-changed", which reloads every window; this
+    // covers the case where that event does not reach this one.
+    if (resolved !== window.klippI18n.language()) location.reload();
+  } catch (err) {
+    ev.target.value = settings.languageSetting ?? "auto";
+    say("general-status", String(err), true);
+  }
+});
+
 $("login").addEventListener("change", async (ev) => {
   const wanted = ev.target.checked;
-  say("general-status", "Saving…");
+  say("general-status", t("settings.saving"));
   try {
     const actual = await invoke("set_launch_at_login", { enabled: wanted });
     ev.target.checked = actual;
-    sayBriefly("general-status", "Saved");
+    sayBriefly("general-status", t("settings.saved"));
   } catch (err) {
     ev.target.checked = !wanted;
     say("general-status", String(err), true);
@@ -394,13 +419,13 @@ function renderExcluded() {
   if (!settings.excludedApps.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    const t = document.createElement("div");
-    t.className = "title";
-    t.textContent = "No excluded apps";
-    const s = document.createElement("div");
-    s.className = "helper";
-    s.textContent = "Add an app to keep its copies out of history.";
-    empty.append(t, s);
+    const title = document.createElement("div");
+    title.className = "title";
+    title.textContent = t("settings.privacy.emptyTitle");
+    const text = document.createElement("div");
+    text.className = "helper";
+    text.textContent = t("settings.privacy.emptyText");
+    empty.append(title, text);
     box.replaceChildren(empty);
     return;
   }
@@ -422,12 +447,12 @@ function renderExcluded() {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "remove";
-      remove.textContent = "Remove";
+      remove.textContent = t("settings.remove");
       remove.addEventListener("click", async () => {
         try {
           await invoke("remove_excluded_app", { id: app.id });
           await load();
-          sayBriefly("privacy-status", `${app.name} can now be recorded.`);
+          sayBriefly("privacy-status", t("settings.privacy.removed", { name: app.name }));
         } catch (err) {
           say("privacy-status", String(err), true);
         }
@@ -449,10 +474,10 @@ function renderRunning() {
     li.className = "helper";
     li.textContent =
       runningApps === null
-        ? "Finding running apps…"
+        ? t("settings.privacy.finding")
         : runningApps.length
-          ? "No matching apps"
-          : "Running apps can't be listed here. Use the App ID tab.";
+          ? t("settings.privacy.noMatches")
+          : t("settings.privacy.cannotList", { tab: $("tab-manual").textContent });
     list.replaceChildren(li);
     return;
   }
@@ -479,7 +504,7 @@ async function addApp(id) {
     await invoke("add_excluded_app", { id });
     $("picker").hidden = true;
     await load();
-    sayBriefly("privacy-status", "Saved");
+    sayBriefly("privacy-status", t("settings.saved"));
   } catch (err) {
     say("privacy-status", String(err), true);
   }
@@ -511,30 +536,37 @@ $("app-id").addEventListener("keydown", (ev) => ev.key === "Enter" && addApp($("
 // --- updates ---------------------------------------------------------------------
 
 const UPDATE_TEXT = {
-  idle: () => "Klipp checks for updates every few hours.",
-  checking: () => "Checking for updates…",
-  upToDate: () => `Klipp ${settings?.version ?? ""} is up to date.`,
-  available: (s) => `Klipp ${s.version} is available.`,
-  downloading: (s) => `Downloading Klipp ${s.version}…${s.percent == null ? "" : ` ${s.percent}%`}`,
-  downloaded: (s) => `Klipp ${s.version} is ready to install. Installing asks for your password.`,
-  installing: (s) => `Installing Klipp ${s.version}…`,
-  installed: (s) => `Klipp ${s.version} is installed. Klipp restarts into it when you are not using it.`,
-  failed: (s) => `The last update did not work: ${s.message}`,
-  unsupported: () => "This copy of Klipp was not installed from a release, so it cannot update itself.",
+  idle: () => t("update.idle"),
+  checking: () => t("update.checking"),
+  upToDate: () => t("update.upToDate", { version: settings?.version ?? "" }),
+  available: (s) => t("update.available", { version: s.version }),
+  downloading: (s) =>
+    t("update.downloading", { version: s.version, percent: s.percent == null ? "" : ` ${s.percent}%` }),
+  downloaded: (s) => t("update.downloaded", { version: s.version }),
+  installing: (s) => t("update.installing", { version: s.version }),
+  installed: (s) => t("update.installed", { version: s.version }),
+  failed: (s) => t("update.failed", { message: s.message }),
+  unsupported: () => t("update.unsupported"),
 };
+// Dictionary keys of the button for each state; no entry means no button.
 const UPDATE_BUTTON = {
-  idle: "Check Now",
-  upToDate: "Check Now",
-  failed: "Try Again",
-  available: "Install and Restart",
-  downloaded: "Install and Restart",
-  installed: "Restart Now",
+  idle: "update.button.checkNow",
+  upToDate: "update.button.checkNow",
+  failed: "update.button.tryAgain",
+  available: "update.button.install",
+  downloaded: "update.button.install",
+  installed: "update.button.restart",
 };
 
 function renderUpdate(status) {
+  const general = document.querySelector('.settings-nav button[data-pane="general"]');
+  const attention = status.state === "available" || status.state === "downloaded";
+  general.classList.toggle("attention", attention);
+  if (attention) general.setAttribute("aria-description", t("settings.nav.attention"));
+  else general.removeAttribute("aria-description");
   $("update-text").textContent = (UPDATE_TEXT[status.state] ?? UPDATE_TEXT.idle)(status);
   $("update-text").classList.toggle("error", status.state === "failed");
-  const label = UPDATE_BUTTON[status.state];
+  const label = UPDATE_BUTTON[status.state] && t(UPDATE_BUTTON[status.state]);
   $("update-action").hidden = !label;
   if (label) $("update-action").textContent = label;
   const unsupported = status.state === "unsupported";
@@ -551,16 +583,17 @@ $("update-action").addEventListener("click", () =>
 );
 $("auto-update").addEventListener("change", async (ev) => {
   const wanted = ev.target.checked;
-  say("general-status", "Saving…");
+  say("general-status", t("settings.saving"));
   try {
     ev.target.checked = await invoke("set_auto_update", { enabled: wanted });
-    sayBriefly("general-status", "Saved");
+    sayBriefly("general-status", t("settings.saved"));
   } catch (err) {
     ev.target.checked = !wanted;
     say("general-status", String(err), true);
   }
 });
 window.__TAURI__.event.listen("update-status", (ev) => renderUpdate(ev.payload));
+window.__TAURI__.event.listen("language-changed", () => location.reload());
 
 // --- about -----------------------------------------------------------------------
 
@@ -571,11 +604,23 @@ $("reveal").addEventListener("click", () =>
 
 // --- start -----------------------------------------------------------------------
 
+// The static markup is translated once, from the first settings; a later change of
+// language reloads the window ("language-changed").
+let languageApplied = false;
+function applyLanguage(language) {
+  if (languageApplied) return;
+  languageApplied = true;
+  window.klippI18n.setLanguage(language);
+  window.klippI18n.apply();
+}
+
 async function load() {
   settings = await invoke("get_settings");
+  applyLanguage(settings.language);
   document.documentElement.dataset.platform = settings.platform;
   $("readonly").hidden = settings.writable;
-  for (const el of document.querySelectorAll(".settings-pane input, .settings-pane button")) {
+  $("language").value = settings.languageSetting ?? "auto";
+  for (const el of document.querySelectorAll(".settings-pane input, .settings-pane button, .settings-pane select")) {
     if (!settings.writable && !["github", "reveal"].includes(el.id)) el.disabled = true;
   }
   renderShortcuts();
@@ -586,12 +631,12 @@ async function load() {
   $("auto-update").checked = settings.autoUpdate;
   loadUpdate().catch(() => {});
   renderExcluded();
-  $("version").textContent = `Version ${settings.version}`;
+  $("version").textContent = t("settings.about.version", { version: settings.version });
   $("config-path").textContent = settings.configPath;
-  $("reveal").textContent = settings.platform === "macos" ? "Show in Finder" : "Open folder";
-  const linux = settings.platform !== "macos";
-  $("tab-manual").textContent = linux ? "App ID" : "Bundle ID";
-  $("app-id-label").textContent = linux ? "App ID" : "Bundle ID";
+  $("reveal").textContent = t(settings.platform === "macos" ? "settings.about.showInFinder" : "settings.about.openFolder");
+  const idName = t(settings.platform !== "macos" ? "settings.privacy.appId" : "settings.privacy.bundleId");
+  $("tab-manual").textContent = idName;
+  $("app-id-label").textContent = idName;
 }
 
 // The desktop may change shortcuts while Settings is open (Wayland): follow it.

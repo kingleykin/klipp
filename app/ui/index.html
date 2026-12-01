@@ -9,13 +9,13 @@
   <body>
     <!-- First run on macOS without the Accessibility permission. -->
     <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
-      <h1 id="setup-title">Paste from your history</h1>
-      <p>Allow Accessibility access so Klipp can paste into the app you’re using.</p>
-      <p class="muted">In System Settings → Privacy &amp; Security → Accessibility, turn on Klipp.</p>
-      <button id="setup-open" class="primary" type="button">Open System Settings…</button>
-      <button id="setup-skip" class="secondary" type="button">Use Copy Only</button>
-      <p class="note">You can still save history and copy entries without this permission.</p>
-      <p class="note reset">Klipp is on in System Settings but still asks? <button id="setup-reset" class="link" type="button">Reset Klipp’s permission</button></p>
+      <h1 id="setup-title" data-i18n="popup.setup.title">Paste from your history</h1>
+      <p data-i18n="popup.setup.body">Allow Accessibility access so Klipp can paste into the app you’re using.</p>
+      <p class="muted" data-i18n="popup.setup.where">In System Settings → Privacy &amp; Security → Accessibility, turn on Klipp.</p>
+      <button id="setup-open" class="primary" type="button" data-i18n="popup.setup.open">Open System Settings…</button>
+      <button id="setup-skip" class="secondary" type="button" data-i18n="popup.setup.skip">Use Copy Only</button>
+      <p class="note" data-i18n="popup.setup.note">You can still save history and copy entries without this permission.</p>
+      <p class="note reset"><span data-i18n="popup.setup.resetQuestion">Klipp is on in System Settings but still asks?</span> <button id="setup-reset" class="link" type="button" data-i18n="popup.setup.reset">Reset Klipp’s permission</button></p>
     </section>
 
     <div id="history" class="history">
@@ -31,6 +31,8 @@
             type="search"
             placeholder="Search history"
             aria-label="Search clipboard history"
+            data-i18n-placeholder="popup.searchPlaceholder"
+            data-i18n-aria-label="popup.searchLabel"
             aria-controls="list"
             autocomplete="off"
             spellcheck="false"
@@ -40,7 +42,7 @@
       </header>
       <div id="banner" class="banner" role="status" hidden></div>
       <main>
-        <ul id="list" role="listbox" tabindex="0" aria-label="Clipboard history"></ul>
+        <ul id="list" role="listbox" tabindex="0" aria-label="Clipboard history" data-i18n-aria-label="popup.listLabel"></ul>
         <div id="empty" class="state" hidden>
           <p class="state-title"></p>
           <p class="state-sub"></p>
@@ -51,7 +53,8 @@
             <div class="preview-heading">
               <h2 id="preview-title">Text preview</h2>
               <button id="preview-mono" class="preview-tool" type="button" aria-pressed="false"
-                      aria-label="Use monospace font" title="Use monospace font">Aa</button>
+                      aria-label="Use monospace font" title="Use monospace font"
+                      data-i18n-aria-label="popup.preview.mono" data-i18n-title="popup.preview.mono">Aa</button>
               <button id="preview-zoom" class="preview-tool" type="button" data-mode="fit" hidden>100%</button>
             </div>
             <div id="preview-meta" class="preview-meta"></div>
@@ -60,24 +63,31 @@
         </section>
         <div id="toast" class="toast" hidden>
           <span id="toast-text"></span>
-          <button id="toast-undo" type="button">Undo</button>
+          <button id="toast-undo" type="button" data-i18n="popup.toast.undo">Undo</button>
           <kbd aria-hidden="true">⌘Z</kbd>
         </div>
       </main>
+      <div id="update-strip" class="update-strip" role="status" hidden>
+        <span class="update-dot" aria-hidden="true"></span>
+        <span id="update-strip-text" class="update-text"></span>
+        <button id="update-strip-action" class="update-action" type="button"></button>
+        <button id="update-strip-dismiss" class="update-dismiss" type="button" data-i18n-aria-label="popup.update.dismiss" aria-label="Hide update notice">×</button>
+      </div>
       <footer>
         <div id="footer-normal" class="footer-row">
           <span id="hints" class="hints" aria-hidden="true"></span>
-          <button id="clear" type="button">Clear…</button>
+          <button id="clear" type="button" data-i18n="popup.clear.button">Clear…</button>
         </div>
         <div id="hints-extra" class="footer-row hints" aria-hidden="true" hidden></div>
         <div id="confirm-clear" class="footer-row confirm" role="group" aria-labelledby="confirm-text" hidden>
           <span id="confirm-text" class="confirm-text"></span>
-          <button id="confirm-cancel" type="button">Cancel</button>
+          <button id="confirm-cancel" type="button" data-i18n="popup.clear.cancel">Cancel</button>
           <button id="confirm-ok" class="danger" type="button">Clear</button>
         </div>
       </footer>
     </div>
     <p id="status" class="visually-hidden" aria-live="polite"></p>
+    <script src="i18n.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

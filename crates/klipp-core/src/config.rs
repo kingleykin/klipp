@@ -39,6 +39,8 @@ pub struct GeneralSettings {
     pub launch_at_login: bool,
     /// Check GitHub for a newer Klipp and install it (on by default).
     pub auto_update: bool,
+    /// The language of Klipp's windows and menu.
+    pub language: Language,
 }
 
 impl Default for GeneralSettings {
@@ -46,7 +48,61 @@ impl Default for GeneralSettings {
         Self {
             launch_at_login: false,
             auto_update: true,
+            language: Language::Auto,
         }
+    }
+}
+
+/// The language Klipp shows. `Auto` follows the system's preferred language,
+/// with English for any language Klipp has no translation for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    Auto,
+    En,
+    Vi,
+}
+
+impl Language {
+    /// `"auto"`, `"en"` or `"vi"`, as in the config file.
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::Auto => "auto",
+            Language::En => "en",
+            Language::Vi => "vi",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Language> {
+        match code {
+            "auto" => Some(Language::Auto),
+            "en" => Some(Language::En),
+            "vi" => Some(Language::Vi),
+            _ => None,
+        }
+    }
+
+    /// The language to show: this one, or for `Auto` the first of the system's
+    /// preferred languages (BCP 47 tags such as "vi-VN" or "en_US") that Klipp
+    /// has, else English.
+    pub fn resolve<'a>(self, system_languages: impl IntoIterator<Item = &'a str>) -> Language {
+        if self != Language::Auto {
+            return self;
+        }
+        for tag in system_languages {
+            let primary = tag
+                .split(['-', '_', '.', '@'])
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            match primary.as_str() {
+                "vi" => return Language::Vi,
+                "en" => return Language::En,
+                _ => {}
+            }
+        }
+        Language::En
     }
 }
 
@@ -285,6 +341,23 @@ mod tests {
         assert_eq!(loaded, cfg);
         assert!(loaded.privacy.is_excluded("COM.APPLE.KeychainAccess"));
         assert!(!loaded.privacy.is_excluded("com.apple.Safari"));
+    }
+
+    #[test]
+    fn languages() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "[general]\nlanguage = \"vi\"\n").unwrap();
+        assert_eq!(Config::load(&path).unwrap().general.language, Language::Vi);
+        std::fs::write(&path, "[general]\nlanguage = \"fr\"\n").unwrap();
+        assert!(Config::load(&path).is_err());
+        assert_eq!(Config::default().general.language, Language::Auto);
+        assert_eq!(Language::Auto.resolve(["vi-VN", "en-US"]), Language::Vi);
+        assert_eq!(Language::Auto.resolve(["fr-FR", "en_GB.UTF-8"]), Language::En);
+        assert_eq!(Language::Auto.resolve(["de"]), Language::En);
+        assert_eq!(Language::En.resolve(["vi"]), Language::En);
+        assert_eq!(Language::from_code("vi"), Some(Language::Vi));
+        assert_eq!(Language::Vi.code(), "vi");
     }
 
     #[test]

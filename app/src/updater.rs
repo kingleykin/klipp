@@ -155,6 +155,14 @@ fn needs_password() -> bool {
     }
 }
 
+/// Whether an update waits for the user: one was found with automatic updates
+/// off, or a package that needs a password is downloaded. The menu-bar icon,
+/// the popup and Settings show this; routine progress and the automatic
+/// restart do not need the user.
+pub fn needs_attention(status: &Status) -> bool {
+    matches!(status, Status::Available { .. } | Status::Downloaded { .. })
+}
+
 pub fn status(app: &AppHandle) -> Status {
     app.state::<Updates>()
         .status

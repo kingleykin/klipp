@@ -31,6 +31,7 @@ excluded_apps = ["com.apple.keychainaccess"]   # bundle ids (macOS) or window cl
 [general]
 launch_at_login = false
 auto_update = true       # check GitHub for new versions and install them
+language = "auto"        # "auto" (the system's language), "en" or "vi"
 ```
 
 Rules:

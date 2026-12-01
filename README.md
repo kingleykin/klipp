@@ -27,6 +27,7 @@
 <details>
 <summary>More screenshots</summary>
 <p align="center">
+  <img src="docs/images/popup-update.jpg" width="380" alt="The history popup saying an update is available, with an Install… button">
   <img src="docs/images/settings-shortcuts.jpg" width="380" alt="Settings, Shortcuts: a recorder button for each action">
   <img src="docs/images/settings-general.jpg" width="380" alt="Settings, General: Launch at login and automatic updates">
   <img src="docs/images/setup-macos.jpg" width="380" alt="The popup asking for the Accessibility permission on macOS">
@@ -44,7 +45,8 @@
 - **Keyboard first.** Arrow keys to browse, <kbd>Space</kbd> to preview, <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd> to paste one of the first nine.
 - **Privacy controls.** Pause recording, skip copies that password managers mark as secret, and exclude apps.
 - **Liquid Glass.** A compact popup in Apple's glass style, in light and dark.
-- **Automatic updates.** Klipp checks for new versions and installs them, signed and verified. Turn it off in Settings.
+- **Automatic updates.** Klipp checks for new versions and installs them, signed and verified. A dot on the menu-bar icon tells you when an update needs you. Turn it off in Settings.
+- **English and Vietnamese.** Klipp follows your system's language; change it in Settings → General.
 - **Command line.** `klipp list`, `klipp paste 42`, `klipp toggle` and more.
 
 ## Install

@@ -19,22 +19,21 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark.jpg">
-    <img src="docs/images/popup-light.jpg" width="440" alt="Bảng lịch sử của Klipp: ô tìm kiếm và các mục đã copy (chữ, đường link, hình ảnh), mục đã ghim nằm trên cùng">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark-vi.jpg">
+    <img src="docs/images/popup-light-vi.jpg" width="440" alt="Bảng lịch sử của Klipp: ô tìm kiếm và các mục đã copy (chữ, đường link, hình ảnh), mục đã ghim nằm trên cùng">
   </picture>
 </p>
 
 <details>
 <summary>Thêm ảnh chụp màn hình</summary>
 <p align="center">
-  <img src="docs/images/settings-shortcuts.jpg" width="380" alt="Cài đặt, mục Shortcuts: nút ghi phím tắt cho từng chức năng">
-  <img src="docs/images/settings-general.jpg" width="380" alt="Cài đặt, mục General: mở cùng máy và tự động cập nhật">
-  <img src="docs/images/setup-macos.jpg" width="380" alt="Bảng lịch sử xin quyền Accessibility trên macOS">
-  <img src="docs/images/settings-linux.jpg" width="380" alt="Cài đặt trên Linux: các phím tắt do hệ thống quản lý">
+  <img src="docs/images/popup-update-vi.jpg" width="380" alt="Bảng lịch sử báo có bản cập nhật, kèm nút Cài đặt…">
+  <img src="docs/images/settings-shortcuts-vi.jpg" width="380" alt="Cài đặt, mục Shortcuts: nút ghi phím tắt cho từng chức năng">
+  <img src="docs/images/settings-general-vi.jpg" width="380" alt="Cài đặt, mục General: mở cùng máy và tự động cập nhật">
+  <img src="docs/images/setup-macos-vi.jpg" width="380" alt="Bảng lịch sử xin quyền Accessibility trên macOS">
+  <img src="docs/images/settings-linux-vi.jpg" width="380" alt="Cài đặt trên Linux: các phím tắt do hệ thống quản lý">
 </p>
 </details>
-
-Giao diện của Klipp hiện bằng tiếng Anh.
 
 ## Tính năng
 
@@ -46,7 +45,8 @@ Giao diện của Klipp hiện bằng tiếng Anh.
 - **Dùng bàn phím.** Phím mũi tên để chọn, <kbd>Space</kbd> để xem trước, <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd> để dán một trong chín mục đầu.
 - **Quyền riêng tư.** Tạm dừng ghi, bỏ qua nội dung mà trình quản lý mật khẩu đánh dấu là bí mật, và loại trừ ứng dụng.
 - **Liquid Glass.** Bảng lịch sử gọn theo phong cách kính của Apple, có giao diện sáng và tối.
-- **Tự động cập nhật.** Klipp tự kiểm tra và cài bản mới, có chữ ký và được xác minh. Tắt được trong Settings.
+- **Tự động cập nhật.** Klipp tự kiểm tra và cài bản mới, có chữ ký và được xác minh. Một chấm nhỏ trên biểu tượng ở thanh menu báo khi bản cập nhật cần bạn xử lý. Tắt được trong Cài đặt.
+- **Tiếng Việt và tiếng Anh.** Klipp theo ngôn ngữ của hệ thống; đổi trong Cài đặt → General.
 - **Dòng lệnh.** `klipp list`, `klipp paste 42`, `klipp toggle` và các lệnh khác.
 
 ## Cài đặt

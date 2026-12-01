@@ -3,81 +3,90 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Klipp Settings</title>
+    <title data-i18n="settings.windowTitle">Klipp Settings</title>
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
-    <div class="titlebar" data-tauri-drag-region aria-hidden="true"><span data-tauri-drag-region>Klipp Settings</span></div>
+    <div class="titlebar" data-tauri-drag-region aria-hidden="true"><span data-tauri-drag-region data-i18n="settings.windowTitle">Klipp Settings</span></div>
     <div class="settings-layout">
-      <nav class="settings-nav" aria-label="Settings">
-        <button type="button" data-pane="shortcuts">Shortcuts</button>
-        <button type="button" data-pane="history">History</button>
-        <button type="button" data-pane="general">General</button>
-        <button type="button" data-pane="privacy">Privacy</button>
-        <button type="button" data-pane="about">About</button>
+      <nav class="settings-nav" aria-label="Settings" data-i18n-aria-label="settings.nav.label">
+        <button type="button" data-pane="shortcuts" data-i18n="settings.nav.shortcuts">Shortcuts</button>
+        <button type="button" data-pane="history" data-i18n="settings.nav.history">History</button>
+        <button type="button" data-pane="general" data-i18n="settings.nav.general">General</button>
+        <button type="button" data-pane="privacy" data-i18n="settings.nav.privacy">Privacy</button>
+        <button type="button" data-pane="about" data-i18n="settings.nav.about">About</button>
       </nav>
 
       <div class="settings-pane" id="pane">
-        <p id="readonly" class="notice warning" hidden>
+        <p id="readonly" class="notice warning" data-i18n="settings.readonly" hidden>
           config.toml has a problem, so changes can’t be saved. Fix the file (see the popup), then reopen Settings.
         </p>
 
         <section data-pane="shortcuts" aria-labelledby="h-shortcuts">
-          <h1 id="h-shortcuts">Shortcuts</h1>
+          <h1 id="h-shortcuts" data-i18n="settings.shortcuts.title">Shortcuts</h1>
           <div class="group" id="shortcut-rows"></div>
-          <button type="button" class="link-button" id="restore-defaults">Restore defaults</button>
+          <button type="button" class="link-button" id="restore-defaults" data-i18n="settings.shortcuts.restoreDefaults">Restore defaults</button>
           <p class="status-line" id="shortcuts-status" role="status"></p>
         </section>
 
         <section data-pane="history" aria-labelledby="h-history" hidden>
-          <h1 id="h-history">History</h1>
+          <h1 id="h-history" data-i18n="settings.history.title">History</h1>
           <div class="group">
             <div class="row">
-              <label for="max-items" class="row-label">Keep unpinned items</label>
+              <label for="max-items" class="row-label" data-i18n="settings.history.maxItems">Keep unpinned items</label>
               <input id="max-items" type="number" inputmode="numeric" min="1" step="1" class="number" />
             </div>
-            <p class="helper" id="max-items-help">Keep 1–10,000 items. Pinned items never count toward this limit.</p>
+            <p class="helper" id="max-items-help" data-i18n="settings.history.maxItemsHelp">Keep 1–10,000 items. Pinned items never count toward this limit.</p>
           </div>
           <div class="confirm-sheet" id="limit-confirm" role="alertdialog" aria-labelledby="limit-confirm-title" hidden>
             <p class="sheet-title" id="limit-confirm-title"></p>
             <p class="helper" id="limit-confirm-text"></p>
             <div class="sheet-buttons">
-              <button type="button" id="limit-cancel">Cancel</button>
+              <button type="button" id="limit-cancel" data-i18n="settings.cancel">Cancel</button>
               <button type="button" class="primary" id="limit-ok"></button>
             </div>
           </div>
           <details class="advanced">
-            <summary>Advanced</summary>
+            <summary data-i18n="settings.history.advanced">Advanced</summary>
             <div class="group">
               <div class="row">
-                <label for="poll" class="row-label">Clipboard check interval</label>
-                <span><input id="poll" type="number" inputmode="numeric" min="50" max="5000" step="10" class="number" /> ms</span>
+                <label for="poll" class="row-label" data-i18n="settings.history.poll">Clipboard check interval</label>
+                <span><input id="poll" type="number" inputmode="numeric" min="50" max="5000" step="10" class="number" /> <span data-i18n="settings.history.pollUnit">ms</span></span>
               </div>
-              <p class="helper" id="poll-help">Lower values detect copies sooner and use more power. Applies after Klipp restarts.</p>
+              <p class="helper" id="poll-help" data-i18n="settings.history.pollHelp">Lower values detect copies sooner and use more power. Applies after Klipp restarts.</p>
             </div>
           </details>
           <p class="status-line" id="history-status" role="status"></p>
         </section>
 
         <section data-pane="general" aria-labelledby="h-general" hidden>
-          <h1 id="h-general">General</h1>
+          <h1 id="h-general" data-i18n="settings.general.title">General</h1>
           <div class="group">
             <div class="row">
+              <label for="language" class="row-label" data-i18n="settings.general.language">Language</label>
+              <select id="language" class="select">
+                <option value="auto" data-i18n="settings.general.languageAuto">Automatic (system)</option>
+                <!-- Each language keeps its own name, whatever the UI language. -->
+                <option value="en" lang="en">English</option>
+                <option value="vi" lang="vi">Tiếng Việt</option>
+              </select>
+            </div>
+            <div class="row">
               <div>
-                <label for="login" class="row-label">Launch at login</label>
-                <p class="helper">Start Klipp when you sign in.</p>
+                <label for="login" class="row-label" data-i18n="settings.general.login">Launch at login</label>
+                <p class="helper" data-i18n="settings.general.loginHelp">Start Klipp when you sign in.</p>
               </div>
               <input id="login" type="checkbox" role="switch" class="switch" />
             </div>
           </div>
           <p class="status-line" id="general-status" role="status"></p>
 
-          <h2 class="group-title" id="h-updates">Updates</h2>
+          <h2 class="group-title" id="h-updates" data-i18n="settings.updates.title">Updates</h2>
           <div class="group" aria-labelledby="h-updates">
             <div class="row" id="auto-update-row">
               <div>
-                <label for="auto-update" class="row-label">Install updates automatically</label>
-                <p class="helper">Klipp checks GitHub every few hours and restarts into a new version when you are not using it.</p>
+                <label for="auto-update" class="row-label" data-i18n="settings.updates.auto">Install updates automatically</label>
+                <p class="helper" data-i18n="settings.updates.autoHelp">Klipp checks GitHub every few hours and restarts into a new version when you are not using it.</p>
               </div>
               <input id="auto-update" type="checkbox" role="switch" class="switch" />
             </div>
@@ -86,35 +95,36 @@
               <button type="button" class="secondary" id="update-action" hidden></button>
             </div>
           </div>
-          <p class="helper" id="update-mac-note" hidden>If macOS asks for the Accessibility permission again after an update, open the history and choose “Reset Klipp’s permission”.</p>
+          <p class="helper" id="update-mac-note" data-i18n="settings.updates.macNote" hidden>If macOS asks for the Accessibility permission again after an update, open the history and choose “Reset Klipp’s permission”.</p>
         </section>
 
         <section data-pane="privacy" aria-labelledby="h-privacy" hidden>
-          <h1 id="h-privacy">Excluded apps</h1>
-          <p class="intro">Copies from these apps are never added to history. Existing entries stay until you delete them.</p>
+          <h1 id="h-privacy" data-i18n="settings.privacy.title">Excluded apps</h1>
+          <p class="intro" data-i18n="settings.privacy.intro">Copies from these apps are never added to history. Existing entries stay until you delete them.</p>
           <div class="group" id="excluded"></div>
-          <button type="button" id="add-app" class="secondary">Add app…</button>
+          <button type="button" id="add-app" class="secondary" data-i18n="settings.privacy.addApp">Add app…</button>
           <div class="picker" id="picker" hidden>
             <div class="tabs" role="tablist">
-              <button type="button" role="tab" id="tab-running" aria-selected="true">Running apps</button>
+              <button type="button" role="tab" id="tab-running" aria-selected="true" data-i18n="settings.privacy.runningApps">Running apps</button>
               <button type="button" role="tab" id="tab-manual" aria-selected="false">Bundle ID</button>
             </div>
             <div id="picker-running">
-              <input id="app-search" type="search" placeholder="Search running apps" aria-label="Search running apps" />
-              <ul id="running" class="running-list" aria-label="Running apps"></ul>
+              <input id="app-search" type="search" placeholder="Search running apps" aria-label="Search running apps"
+                     data-i18n-placeholder="settings.privacy.searchRunning" data-i18n-aria-label="settings.privacy.searchRunning" />
+              <ul id="running" class="running-list" aria-label="Running apps" data-i18n-aria-label="settings.privacy.runningApps"></ul>
             </div>
             <div id="picker-manual" hidden>
               <label for="app-id" class="row-label" id="app-id-label">Bundle ID</label>
               <input id="app-id" type="text" placeholder="com.apple.Safari" spellcheck="false" autocomplete="off" />
               <div class="sheet-buttons">
-                <button type="button" id="picker-cancel">Cancel</button>
-                <button type="button" class="primary" id="picker-add">Add</button>
+                <button type="button" id="picker-cancel" data-i18n="settings.cancel">Cancel</button>
+                <button type="button" class="primary" id="picker-add" data-i18n="settings.privacy.add">Add</button>
               </div>
             </div>
           </div>
           <p class="status-line" id="privacy-status" role="status"></p>
-          <p class="note">Content marked as private by password managers is always skipped.</p>
-          <p class="helper" id="exclusion-limits">Klipp tells apps apart by the app in front when a copy is detected,
+          <p class="note" data-i18n="settings.privacy.passwordManagers">Content marked as private by password managers is always skipped.</p>
+          <p class="helper" id="exclusion-limits" data-i18n="settings.privacy.limits">Klipp tells apps apart by the app in front when a copy is detected,
             a fraction of a second after the copy. On Linux the id is the window class (X11); Wayland does not reveal
             the app, so exclusions cannot apply there.</p>
         </section>
@@ -122,14 +132,15 @@
         <section data-pane="about" aria-labelledby="h-about" hidden>
           <h1 id="h-about">Klipp</h1>
           <p id="version" class="helper"></p>
-          <p><button type="button" class="link-button" id="github">Klipp on GitHub ↗</button></p>
-          <p class="row-label">Configuration file</p>
+          <p><button type="button" class="link-button" id="github" data-i18n="settings.about.github">Klipp on GitHub ↗</button></p>
+          <p class="row-label" data-i18n="settings.about.configFile">Configuration file</p>
           <pre id="config-path" class="path"></pre>
           <button type="button" class="secondary" id="reveal"></button>
           <p class="status-line" id="about-status" role="status"></p>
         </section>
       </div>
     </div>
+    <script src="i18n.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

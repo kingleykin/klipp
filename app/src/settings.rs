@@ -2,12 +2,12 @@
 //! Klipp runs and saved to `config.toml`; a change that cannot be applied leaves
 //! the previous setting in place.
 
-use klipp_core::config::MAX_ITEMS_LIMIT;
+use klipp_core::config::{Language, MAX_ITEMS_LIMIT};
 use klipp_core::hotkey::{Binding, Hotkey, Platform};
 use klipp_core::{Config, paths};
 use klipp_platform::system;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use crate::shortcuts::{self, Action};
 use crate::{AppState, popup};
@@ -24,7 +24,10 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         return win.set_focus();
     }
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
-        .title("Klipp Settings")
+        .title(crate::i18n::tr(
+            crate::i18n::current(app),
+            crate::i18n::Text::SettingsTitle,
+        ))
         .inner_size(600.0, 640.0)
         .min_inner_size(560.0, 480.0)
         .center()
@@ -110,6 +113,10 @@ pub struct SettingsView {
     poll_interval_ms: u64,
     launch_at_login: bool,
     auto_update: bool,
+    /// "en" or "vi": the language the window shows.
+    language: &'static str,
+    /// "auto", "en" or "vi": what the user chose.
+    language_setting: &'static str,
     excluded_apps: Vec<AppView>,
     config_path: String,
 }
@@ -186,6 +193,8 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settin
             .is_enabled()
             .unwrap_or(config.general.launch_at_login),
         auto_update: config.general.auto_update,
+        language: crate::i18n::current(&app).code(),
+        language_setting: config.general.language.code(),
         excluded_apps: config
             .privacy
             .excluded_apps
@@ -379,6 +388,27 @@ pub fn set_launch_at_login(
         return Err(e);
     }
     Ok(actual)
+}
+
+/// Sent to every window after the language changed: they reload in it.
+pub const LANGUAGE_CHANGED: &str = "language-changed";
+
+#[tauri::command]
+pub fn set_language(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    language: String,
+) -> Result<&'static str, String> {
+    let choice = Language::from_code(&language).ok_or_else(|| format!("unknown language: {language}"))?;
+    update(&state, |c| c.general.language = choice)?;
+    crate::tray::refresh(&app);
+    let lang = crate::i18n::current(&app);
+    if let Some(win) = app.get_webview_window(LABEL) {
+        let _ = win.set_title(&crate::i18n::tr(lang, crate::i18n::Text::SettingsTitle));
+    }
+    let shown = lang.code();
+    let _ = app.emit(LANGUAGE_CHANGED, shown);
+    Ok(shown)
 }
 
 #[tauri::command]
