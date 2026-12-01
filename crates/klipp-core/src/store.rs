@@ -271,7 +271,13 @@ impl Store {
         // Before anything that takes a lock: another process (the app, the CLI)
         // may be writing, and without this the first statement fails at once.
         conn.busy_timeout(BUSY_TIMEOUT)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
+        // Switching the journal mode needs the database to itself, so only do it
+        // the first time: with other connections writing, an unneeded switch can
+        // wait out the busy timeout.
+        let mode: String = conn.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            conn.pragma_update(None, "journal_mode", "WAL")?;
+        }
         // SQLite gives -wal/-shm the main file's mode, but fix up old ones too.
         for suffix in ["-wal", "-shm"] {
             let mut side = path.as_os_str().to_owned();
