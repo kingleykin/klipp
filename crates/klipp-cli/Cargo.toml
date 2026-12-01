@@ -15,6 +15,6 @@ anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 ctrlc = { version = "3.5.3", features = ["termination"] }
 env_logger = "0.11.12"
-klipp-core = { version = "0.3.1", path = "../klipp-core" }
-klipp-platform = { version = "0.3.1", path = "../klipp-platform" }
+klipp-core = { version = "0.3.2", path = "../klipp-core" }
+klipp-platform = { version = "0.3.2", path = "../klipp-platform" }
 log = "0.4.35"
