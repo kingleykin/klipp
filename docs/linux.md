@@ -66,8 +66,10 @@ without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>.
   sudo reboot
   ```
 
-  Keys are sent by position, like ydotool: right on QWERTY-like layouts (US, Vietnamese…), wrong
-  on Dvorak and similar.
+  Keys are sent by position, like ydotool. On GNOME, Klipp notices a layout that moves V (Dvorak,
+  Bépo, Neo, Workman, Colemak-DH) and pastes through the desktop instead; on other desktops with
+  such a layout, install `wtype` or mask the rule. Removing the `.deb` takes the access back; a
+  reboot clears what is left.
 - **Wayland, without access to `/dev/uinput`** (the AppImage, or the rule masked): Klipp presses
   <kbd>Ctrl</kbd>+<kbd>V</kbd> through the desktop's RemoteDesktop portal (GNOME, KDE). The first
   time you choose an entry, the desktop asks whether Klipp may control the keyboard; allow it once,

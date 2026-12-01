@@ -147,6 +147,53 @@ pub fn open_accessibility_settings() -> Result<()> {
     }))
 }
 
+/// Whether the key labelled V on a QWERTY keyboard types "v" in the layout in
+/// use: Klipp's virtual keyboard sends key positions. True for QWERTY, AZERTY,
+/// QWERTZ, Colemak and the Vietnamese layouts; false for Dvorak, Workman,
+/// Bépo, Neo and Colemak-DH, where pasting then goes through `wtype` or the
+/// desktop, which type characters. Reads GNOME's input sources; elsewhere it
+/// assumes QWERTY-like.
+fn v_is_where_qwerty_has_it() -> bool {
+    let read = |key: &str| {
+        Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.input-sources", key])
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+    };
+    // The most recently used source is the one in use.
+    let sources = read("mru-sources")
+        .filter(|s| s.contains("('"))
+        .or_else(|| read("sources"));
+    match sources.as_deref().and_then(first_xkb_layout) {
+        Some(layout) => layout_keeps_v(&layout),
+        None => true,
+    }
+}
+
+/// The first xkb layout in GNOME's input sources, e.g. "us+dvorak" from
+/// `[('xkb', 'us+dvorak'), ('ibus', 'Bamboo')]`. An input method (IBus) types
+/// through the layout below it, so it is skipped.
+fn first_xkb_layout(sources: &str) -> Option<String> {
+    const XKB: &str = "('xkb', '";
+    let rest = &sources[sources.find(XKB)? + XKB.len()..];
+    Some(rest[..rest.find('\'')?].to_string())
+}
+
+/// Whether `layout` (an xkb "layout+variant" such as "us+dvorak" or "fr+bepo")
+/// keeps V where QWERTY has it.
+fn layout_keeps_v(layout: &str) -> bool {
+    const MOVED: [&str; 9] = [
+        "dvorak", "dvp", "workman", "bepo", "neo", "dh", "koy", "bone", "mine",
+    ];
+    !layout
+        .to_ascii_lowercase()
+        .split(['+', '-', '_', '(', ')'])
+        .any(|part| MOVED.contains(&part))
+}
+
 /// Gets pasting ready ahead of the first paste: on Wayland, creates Klipp's
 /// virtual keyboard when allowed (the compositor needs a moment to pick it up).
 pub fn prepare_paste() {
@@ -176,7 +223,7 @@ pub fn send_paste(target: AppRef) -> Result<()> {
                     Err(e) => last_error = Some(e),
                 }
             }
-            if crate::linux::uinput::writable() {
+            if crate::linux::uinput::writable() && v_is_where_qwerty_has_it() {
                 match crate::linux::uinput::press_ctrl_v() {
                     Ok(()) => return Ok(()),
                     Err(e) => last_error = Some(e),
@@ -587,6 +634,35 @@ fn run_tool(tool: &Path, args: &[&str]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn layouts_that_move_v() {
+        use super::{first_xkb_layout, layout_keeps_v};
+        let first = |s: &str| first_xkb_layout(s);
+        assert_eq!(
+            first("[('xkb', 'us+dvorak'), ('ibus', 'Bamboo')]").as_deref(),
+            Some("us+dvorak")
+        );
+        assert_eq!(
+            first("[('ibus', 'Bamboo'), ('xkb', 'us')]").as_deref(),
+            Some("us")
+        );
+        assert_eq!(first("@a(ss) []"), None);
+        for keeps in ["us", "vn", "fr", "de", "us+colemak", "gb+extd", "us+intl"] {
+            assert!(layout_keeps_v(keeps), "{keeps}");
+        }
+        for moved in [
+            "us+dvorak",
+            "us+dvp",
+            "fr+bepo",
+            "de+neo",
+            "us+colemak_dh",
+            "us+workman",
+            "fr+bepo_afnor",
+        ] {
+            assert!(!layout_keeps_v(moved), "{moved}");
+        }
+    }
+
     use super::*;
 
     #[test]
