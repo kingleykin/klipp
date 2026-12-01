@@ -15,6 +15,8 @@ mod placement;
 mod popup;
 #[cfg(target_os = "linux")]
 mod portal;
+#[cfg(target_os = "linux")]
+mod remote_paste;
 mod settings;
 mod shortcuts;
 mod single_instance;
@@ -223,9 +225,8 @@ fn app_status(app: AppHandle, state: State<'_, AppState>) -> Status {
         } else {
             "linux"
         },
-        can_paste: system::accessibility_trusted(),
-        needs_accessibility: state.needs_accessibility.load(Ordering::Relaxed)
-            && !system::accessibility_trusted(),
+        can_paste: can_paste(),
+        needs_accessibility: state.needs_accessibility.load(Ordering::Relaxed) && !can_paste(),
         reduce_transparency: system::reduce_transparency(),
         popup_open: popup::is_open(&app),
         shortcuts: state
@@ -445,6 +446,49 @@ fn set_recording_paused(app: AppHandle, paused: bool) {
 #[tauri::command]
 fn hide_popup(app: AppHandle) {
     popup::hide(&app, true);
+}
+
+/// Keeps a window's WebKit small on Linux: the smallest cache model (Klipp's
+/// pages are local and tiny) and no GPU compositing (the Linux popup is opaque,
+/// so nothing is lost). WebKitGTK otherwise holds hundreds of megabytes.
+/// Nothing to do elsewhere: macOS shares the system WebKit.
+pub(crate) fn lean_webview(win: &tauri::WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    {
+        let done = win.with_webview(|webview| {
+            use webkit2gtk::{
+                CacheModel, HardwareAccelerationPolicy, SettingsExt, WebContextExt, WebViewExt,
+            };
+            let view = webview.inner();
+            if let Some(context) = view.context() {
+                context.set_cache_model(CacheModel::DocumentViewer);
+            }
+            if let Some(settings) = WebViewExt::settings(&view) {
+                settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+            }
+        });
+        if let Err(e) = done {
+            log::warn!("could not trim the window's memory use: {e}");
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = win;
+}
+
+/// Whether Klipp can press paste for you: the Accessibility permission on macOS,
+/// XTEST on X11, `wtype`/`ydotool` or the desktop's RemoteDesktop portal on Wayland.
+pub(crate) fn can_paste() -> bool {
+    if system::accessibility_trusted() {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        remote_paste::available()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
 }
 
 #[tauri::command]
@@ -835,6 +879,9 @@ fn main() {
             if let Some(win) = handle.get_webview_window(popup::LABEL) {
                 macos::allow_over_full_screen_apps(&win);
             }
+            if let Some(win) = handle.get_webview_window(popup::LABEL) {
+                lean_webview(&win);
+            }
 
             for p in &new_problems {
                 log::error!("{p}");
@@ -846,7 +893,10 @@ fn main() {
 
             // Without the permission (macOS), or when something is wrong, open the
             // popup at launch so the user sees why, instead of a silent tray icon.
-            if has_problems || !system::accessibility_trusted() || open_at_start {
+            // (Linux has no permission to ask for: pasting needs a tool or the
+            // desktop's consent, which the first paste asks for.)
+            let needs_permission = cfg!(target_os = "macos") && !system::accessibility_trusted();
+            if has_problems || needs_permission || open_at_start {
                 popup::show(&handle);
             }
             if settings_at_start && let Err(e) = settings::open(&handle) {

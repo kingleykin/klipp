@@ -302,13 +302,13 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
             let _ = rx.recv_timeout(Duration::from_millis(500));
         }
     }
-    if !system::accessibility_trusted() {
+    if !crate::can_paste() {
         state.needs_accessibility.store(true, Ordering::Relaxed);
         let _ = app.emit(crate::STATUS_CHANGED, ());
         let why = if cfg!(target_os = "macos") {
             "press ⌘V to paste (Klipp lacks the Accessibility permission)"
         } else {
-            "press Ctrl+V to paste (install wtype or ydotool to paste automatically on Wayland)"
+            "press Ctrl+V to paste (on Wayland, allow keyboard control when the desktop asks)"
         };
         return Ok(format!("{copied}; {why}"));
     }
@@ -324,7 +324,14 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
             if app.state::<AppState>().paste_generation.load(Ordering::SeqCst) != generation {
                 return;
             }
-            if let Err(e) = system::send_paste(AppRef { pid: 0 }) {
+            // wtype or ydotool when installed, else the desktop's RemoteDesktop portal.
+            let result = system::send_paste(AppRef { pid: 0 }).map_err(|e| e.to_string());
+            #[cfg(target_os = "linux")]
+            let result = match result {
+                Err(_) if crate::remote_paste::available() => crate::remote_paste::press_ctrl_v(),
+                other => other,
+            };
+            if let Err(e) = result {
                 log::warn!("entry copied, but not pasted: {e}");
             }
         });

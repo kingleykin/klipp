@@ -173,7 +173,7 @@ fn status_line(app: &AppHandle) -> String {
         "recording={} paused={} accessibility={} popup={} shortcuts={} problems={}",
         yes_no(state.recording.load(Ordering::Relaxed)),
         yes_no(state.paused.load(Ordering::Relaxed)),
-        yes_no(klipp_platform::system::accessibility_trusted()),
+        yes_no(crate::can_paste()),
         if popup::is_open(app) { "open" } else { "closed" },
         if shortcuts.is_empty() {
             "none".into()

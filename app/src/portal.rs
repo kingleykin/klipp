@@ -378,6 +378,10 @@ async fn run(
         log::warn!("portal app registration failed: {e}; the desktop may refuse Klipp's shortcuts");
     }
 
+    // Pasting for you without wtype/ydotool goes through the same registered
+    // connection (remote_paste.rs).
+    tauri::async_runtime::spawn(crate::remote_paste::init(connection.clone()));
+
     let portal = GlobalShortcuts::with_connection(connection.clone())
         .await
         .map_err(|e| e.to_string())?;

@@ -48,6 +48,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
             interactive: false,
         });
     let win = builder.build()?;
+    crate::lean_webview(&win);
     win.set_focus()
 }
 

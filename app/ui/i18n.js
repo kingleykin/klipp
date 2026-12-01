@@ -94,7 +94,7 @@
       "popup.banner.recordingOff": "Recording is off",
       "popup.banner.autoPasteOff": "Automatic paste is off",
       "popup.banner.autoPasteOffMac": "↵ copies · paste with {paste}",
-      "popup.banner.autoPasteOffLinux": "↵ copies · paste with Ctrl+V. On Wayland, install wtype or ydotool.",
+      "popup.banner.autoPasteOffLinux": "↵ copies · paste with Ctrl+V. To paste for you, allow keyboard control when your desktop asks (restart Klipp to be asked again).",
 
       // --- Settings window ---------------------------------------------------------
       "settings.windowTitle": "Klipp Settings",
@@ -311,7 +311,7 @@
       "popup.banner.recordingOff": "Ghi đang tắt",
       "popup.banner.autoPasteOff": "Tự động dán đang tắt",
       "popup.banner.autoPasteOffMac": "↵ để sao chép · dán bằng {paste}",
-      "popup.banner.autoPasteOffLinux": "↵ để sao chép · dán bằng Ctrl+V. Trên Wayland, hãy cài wtype hoặc ydotool.",
+      "popup.banner.autoPasteOffLinux": "↵ để sao chép · dán bằng Ctrl+V. Để Klipp tự dán, hãy cho phép điều khiển bàn phím khi hệ thống hỏi (khởi động lại Klipp để được hỏi lại).",
 
       // --- Settings window ---------------------------------------------------------
       "settings.windowTitle": "Cài đặt Klipp",

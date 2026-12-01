@@ -47,10 +47,24 @@ without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>.
 ## Pasting for you
 
 - **X11:** works out of the box (XTEST).
-- **Wayland:** install `wtype` (Sway, Hyprland and other wlroots compositors) or
-  [`ydotool`](https://github.com/ReimuNotMoe/ydotool) with its `ydotoold` service running (any
-  compositor, including GNOME and KDE). Without either, choosing an entry copies it and you press
-  <kbd>Ctrl</kbd>+<kbd>V</kbd>.
+- **Wayland:** Klipp presses <kbd>Ctrl</kbd>+<kbd>V</kbd> through the desktop's RemoteDesktop portal
+  (GNOME, KDE). The first time you choose an entry, the desktop asks whether Klipp may control the
+  keyboard; allow it once, and Klipp keeps the permission (a restore token in its data folder,
+  readable only by you). Each paste opens a keyboard-only session for a moment and closes it. If
+  you refuse, Klipp copies the entry and you press <kbd>Ctrl</kbd>+<kbd>V</kbd>, until it restarts.
+- **wtype or ydotool**, when they work, are used first: `wtype` on compositors with the
+  virtual-keyboard protocol (Sway, Hyprland), [`ydotool`](https://github.com/ReimuNotMoe/ydotool)
+  anywhere. ydotool needs its `ydotoold` service, which needs access to `/dev/uinput`. On Ubuntu
+  the packaged service fails until your user is in the `input` group:
+
+  ```bash
+  sudo usermod -aG input $USER   # then log out and back in
+  systemctl --user status ydotool
+  ```
+
+  Being in the `input` group lets any program running as you read and send input events (a
+  keylogger could too), which is why Klipp does not need it. Klipp only uses ydotool when its
+  daemon answers, so a broken one falls back to the portal instead of failing silently.
 
 On Wayland the popup appears where the desktop places it, not next to the text caret.
 

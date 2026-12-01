@@ -98,7 +98,7 @@ chmod +x Klipp_*_amd64.AppImage
 
 Máy ARM64 thì dùng file có đuôi `_arm64.deb` hoặc `_aarch64.AppImage`.
 
-Sau đó mở **Klipp** từ danh sách ứng dụng. Trên Wayland (mặc định của Ubuntu), GNOME sẽ hỏi xác nhận phím tắt của Klipp: bấm **Add**. Muốn Klipp tự dán trên Wayland, cài [`ydotool`](https://github.com/ReimuNotMoe/ydotool) (GNOME, KDE) hoặc `wtype` (Sway, Hyprland); nếu không, bạn tự bấm <kbd>Ctrl</kbd>+<kbd>V</kbd>.
+Sau đó mở **Klipp** từ danh sách ứng dụng. Trên Wayland (mặc định của Ubuntu), GNOME sẽ hỏi xác nhận phím tắt của Klipp: bấm **Add**. Lần đầu bạn chọn một mục, GNOME cũng hỏi có cho Klipp điều khiển bàn phím không, để Klipp bấm <kbd>Ctrl</kbd>+<kbd>V</kbd> thay bạn: hãy cho phép một lần. Nếu từ chối, Klipp chỉ sao chép mục đó và bạn tự bấm <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
 Phím tắt là <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>: nhờ có <kbd>Alt</kbd>, bộ gõ tiếng Việt và các ngôn ngữ khác (IBus, Fcitx) cho phím này đi qua kể cả khi bạn đang gõ, và <kbd>Super</kbd> với <kbd>Alt</kbd> nằm sát nhau nên dễ bấm. Nếu bạn đổi sang phím có <kbd>Super</kbd> mà không có <kbd>Alt</kbd> hay <kbd>Ctrl</kbd>, bộ gõ có thể "nuốt" phím tắt; xem [ghi chú cho Linux](docs/linux.md#input-methods-vietnamese-and-others) (tiếng Anh).
 
@@ -133,7 +133,7 @@ Klipp bỏ qua nội dung mà trình quản lý mật khẩu đánh dấu là b�
 
 ### Sao chọn một mục lại chỉ copy mà không dán?
 
-Klipp cần quyền để bấm dán thay bạn: **Accessibility** trên macOS, `ydotool` hoặc `wtype` trên Linux Wayland. Nếu chưa có, mục đã nằm trong clipboard và bạn tự bấm <kbd>⌘</kbd><kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd>.
+Klipp cần quyền để bấm dán thay bạn: **Trợ năng (Accessibility)** trên macOS; trên Linux Wayland, hệ thống sẽ hỏi bạn ở lần chọn mục đầu tiên (hoặc dùng `wtype`/`ydotool`, xem [ghi chú cho Linux](docs/linux.md#pasting-for-you)). Nếu chưa có, mục đã nằm trong clipboard và bạn tự bấm <kbd>⌘</kbd><kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
 ### Bấm phím tắt lại ra chữ "V" thay vì mở Klipp (Linux)
 

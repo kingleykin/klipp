@@ -165,8 +165,14 @@ pub fn send_paste(target: AppRef) -> Result<()> {
                 ("ydotool", YDOTOOL_ARGS),
                 ("ydotool", YDOTOOL_LEGACY_ARGS),
             ];
+            let ydotool_daemon = ydotool_ready();
             let mut last_error = None;
             for (name, args) in attempts {
+                // ydotool 1.x without its daemon only fails; 0.1.x (legacy
+                // syntax) has no daemon and may still work.
+                if args == YDOTOOL_ARGS && !ydotool_daemon {
+                    continue;
+                }
                 let Some(tool) = find_in_path(name, &path) else {
                     continue;
                 };
@@ -476,7 +482,35 @@ fn xsettings_int(data: &[u8], wanted: &str) -> Option<i32> {
 /// The tool that presses Ctrl+V on Wayland, and its arguments.
 fn wayland_paste_tool() -> Option<(PathBuf, &'static [&'static str])> {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    choose_paste_tool(|name| find_in_path(name, &path))
+    choose_paste_tool(|name| {
+        // ydotool 1.x only works with its daemon running, which needs access
+        // to /dev/uinput (usually the `input` group): installed is not enough.
+        if name == "ydotool" && !ydotool_ready() {
+            return None;
+        }
+        find_in_path(name, &path)
+    })
+}
+
+/// Whether `ydotoold` is listening: its datagram socket exists and accepts us.
+fn ydotool_ready() -> bool {
+    ydotool_socket().is_some_and(|socket| {
+        std::os::unix::net::UnixDatagram::unbound().is_ok_and(|s| s.connect(&socket).is_ok())
+    })
+}
+
+/// Where `ydotool` 1.x looks for its daemon: `$YDOTOOL_SOCKET`, else
+/// `$XDG_RUNTIME_DIR/.ydotool_socket`, else `/tmp/.ydotool_socket`.
+fn ydotool_socket() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("YDOTOOL_SOCKET").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(path));
+    }
+    let candidates = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|d| !d.is_empty())
+        .map(|d| PathBuf::from(d).join(".ydotool_socket"))
+        .into_iter()
+        .chain(std::iter::once(PathBuf::from("/tmp/.ydotool_socket")));
+    candidates.into_iter().find(|p| p.exists())
 }
 
 /// `wtype` first (no daemon or extra permissions; works on compositors with the

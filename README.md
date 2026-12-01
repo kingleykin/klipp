@@ -98,7 +98,7 @@ chmod +x Klipp_*_amd64.AppImage
 
 On ARM64, use the files ending in `_arm64.deb` or `_aarch64.AppImage`.
 
-Then start **Klipp** from the app menu. On Wayland (Ubuntu's default), GNOME asks you to confirm Klipp's shortcut: click **Add**. To have Klipp paste for you on Wayland, install [`ydotool`](https://github.com/ReimuNotMoe/ydotool) (GNOME, KDE) or `wtype` (Sway, Hyprland); otherwise press <kbd>Ctrl</kbd>+<kbd>V</kbd> yourself.
+Then start **Klipp** from the app menu. On Wayland (Ubuntu's default), GNOME asks you to confirm Klipp's shortcut: click **Add**. The first time you choose an entry, GNOME also asks whether Klipp may control the keyboard, so that it can press <kbd>Ctrl</kbd>+<kbd>V</kbd> for you: allow it once. If you refuse, Klipp copies the entry and you press <kbd>Ctrl</kbd>+<kbd>V</kbd> yourself.
 
 The shortcut is <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>: the <kbd>Alt</kbd> in it lets it through input methods for Vietnamese and other languages (IBus, Fcitx) even while you type, and <kbd>Super</kbd> and <kbd>Alt</kbd> sit side by side. If you pick a shortcut with <kbd>Super</kbd> but without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>, see [Linux notes](docs/linux.md#input-methods-vietnamese-and-others).
 
@@ -133,7 +133,7 @@ Klipp skips copies that password managers mark as concealed or transient (macOS 
 
 ### Why does choosing an entry only copy it?
 
-Klipp needs permission to press paste for you: **Accessibility** on macOS, `ydotool` or `wtype` on Linux Wayland. Without it, the entry is on the clipboard and you press <kbd>⌘</kbd><kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd>.
+Klipp needs permission to press paste for you: **Accessibility** on macOS; on Linux Wayland, the desktop asks the first time you choose an entry (or `wtype`/`ydotool`, see [Linux notes](docs/linux.md#pasting-for-you)). Without it, the entry is on the clipboard and you press <kbd>⌘</kbd><kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
 ### The shortcut types a "V" instead of opening Klipp (Linux)
 
