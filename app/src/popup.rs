@@ -328,7 +328,9 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
             let result = system::send_paste(AppRef { pid: 0 }).map_err(|e| e.to_string());
             #[cfg(target_os = "linux")]
             let result = match result {
-                Err(_) if crate::remote_paste::available() => crate::remote_paste::press_ctrl_v(),
+                Err(_) if crate::remote_paste::available() => crate::remote_paste::press_ctrl_v(&|| {
+                    app.state::<AppState>().paste_generation.load(Ordering::SeqCst) == generation
+                }),
                 other => other,
             };
             if let Err(e) = result {

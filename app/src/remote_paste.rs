@@ -40,7 +40,7 @@ pub async fn init(connection: ashpd::zbus::Connection) {
     let _ = CONNECTION.set(connection.clone());
     match RemoteDesktop::with_connection(connection).await {
         Ok(portal) => match portal.available_device_types().await {
-            Ok(types) if types.contains(DeviceType::Keyboard) => {
+            Ok(types) if types.contains(DeviceType::KEYBOARD) => {
                 AVAILABLE.store(true, Ordering::Release);
                 log::info!("pasting through the RemoteDesktop portal is available");
             }
@@ -99,16 +99,17 @@ async fn step<T, E: std::fmt::Display>(
 }
 
 /// Presses Ctrl+V in the focused window. Blocks until it is done (or the user
-/// answered the permission dialog).
-pub fn press_ctrl_v() -> Result<(), String> {
+/// answered the permission dialog). `still_wanted` is asked right before the
+/// keys go out: the dialog may have waited while a newer paste took over.
+pub fn press_ctrl_v(still_wanted: &dyn Fn() -> bool) -> Result<(), String> {
     let connection = CONNECTION
         .get()
         .cloned()
         .ok_or("the RemoteDesktop portal is not set up")?;
-    tauri::async_runtime::block_on(press(connection))
+    tauri::async_runtime::block_on(press(connection, still_wanted))
 }
 
-async fn press(connection: ashpd::zbus::Connection) -> Result<(), String> {
+async fn press(connection: ashpd::zbus::Connection, still_wanted: &dyn Fn() -> bool) -> Result<(), String> {
     let portal = step(
         "RemoteDesktop",
         STEP_TIMEOUT,
@@ -121,7 +122,7 @@ async fn press(connection: ashpd::zbus::Connection) -> Result<(), String> {
         portal.create_session(Default::default()),
     )
     .await?;
-    let result = press_in(&portal, &session).await;
+    let result = press_in(&portal, &session, still_wanted).await;
     let _ = session.close().await;
     result
 }
@@ -129,9 +130,10 @@ async fn press(connection: ashpd::zbus::Connection) -> Result<(), String> {
 async fn press_in(
     portal: &RemoteDesktop,
     session: &ashpd::desktop::Session<RemoteDesktop>,
+    still_wanted: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     let token = load_token();
-    let mut options = SelectDevicesOptions::default().set_devices(DeviceType::Keyboard);
+    let mut options = SelectDevicesOptions::default().set_devices(DeviceType::KEYBOARD);
     // Restore tokens arrived with version 2 of the portal.
     if portal.version() >= 2 {
         options = options
@@ -167,8 +169,11 @@ async fn press_in(
     {
         save_token(new_token);
     }
-    if !selected.devices().contains(DeviceType::Keyboard) {
+    if !selected.devices().contains(DeviceType::KEYBOARD) {
         return Err("keyboard control was not granted".into());
+    }
+    if !still_wanted() {
+        return Err("a newer paste replaced this one; not pressing Ctrl+V".into());
     }
     for (keysym, state) in [
         (XK_CONTROL_L, KeyState::Pressed),

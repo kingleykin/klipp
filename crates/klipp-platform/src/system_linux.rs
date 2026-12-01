@@ -485,11 +485,18 @@ fn wayland_paste_tool() -> Option<(PathBuf, &'static [&'static str])> {
     choose_paste_tool(|name| {
         // ydotool 1.x only works with its daemon running, which needs access
         // to /dev/uinput (usually the `input` group): installed is not enough.
-        if name == "ydotool" && !ydotool_ready() {
+        // ydotool 0.1.x writes to /dev/uinput itself, so that is enough there.
+        if name == "ydotool" && !ydotool_ready() && !uinput_writable() {
             return None;
         }
         find_in_path(name, &path)
     })
+}
+
+/// Whether this user may write to /dev/uinput, as ydotool 0.1.x does itself.
+fn uinput_writable() -> bool {
+    // SAFETY: access() only reads the path, a valid NUL-terminated string.
+    unsafe { libc::access(c"/dev/uinput".as_ptr(), libc::W_OK) == 0 }
 }
 
 /// Whether `ydotoold` is listening: its datagram socket exists and accepts us.
