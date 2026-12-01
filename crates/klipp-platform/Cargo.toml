@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-klipp-core = { version = "0.3.3", path = "../klipp-core" }
+klipp-core = { version = "0.3.4", path = "../klipp-core" }
 log = "0.4.35"
 thiserror = "2.0.21"
 
