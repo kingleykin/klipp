@@ -38,14 +38,21 @@ const KEY_V: u16 = 47;
 /// How long the compositor may take to start using a new keyboard.
 const SETTLE: Duration = Duration::from_millis(250);
 
-struct Keyboard(File);
+struct Keyboard {
+    file: File,
+    created: std::time::Instant,
+}
 
 impl Drop for Keyboard {
     fn drop(&mut self) {
-        // SAFETY: the fd is open and owned by `self.0`.
-        unsafe { libc::ioctl(self.0.as_raw_fd(), UI_DEV_DESTROY) };
+        // SAFETY: the fd is open and owned by `self.file`.
+        unsafe { libc::ioctl(self.file.as_raw_fd(), UI_DEV_DESTROY) };
     }
 }
+
+/// The highest key code declared, like ydotool: a device with the usual keys is
+/// what udev marks as a keyboard (ID_INPUT_KEYBOARD), which compositors expect.
+const KEY_MAX_DECLARED: u16 = 248;
 
 static KEYBOARD: Mutex<Option<Keyboard>> = Mutex::new(None);
 
@@ -75,8 +82,9 @@ fn create() -> Result<Keyboard> {
         .map_err(|e| Error::Unavailable(format!("{UINPUT}: {e}")))?;
     ioctl_int(&file, UI_SET_EVBIT, EV_KEY as libc::c_int)?;
     ioctl_int(&file, UI_SET_EVBIT, EV_SYN as libc::c_int)?;
-    ioctl_int(&file, UI_SET_KEYBIT, KEY_LEFTCTRL as libc::c_int)?;
-    ioctl_int(&file, UI_SET_KEYBIT, KEY_V as libc::c_int)?;
+    for key in 1..=KEY_MAX_DECLARED {
+        ioctl_int(&file, UI_SET_KEYBIT, key as libc::c_int)?;
+    }
 
     // SAFETY: an all-zero uinput_setup is valid (plain integers and bytes).
     let mut setup: libc::uinput_setup = unsafe { std::mem::zeroed() };
@@ -97,7 +105,10 @@ fn create() -> Result<Keyboard> {
             std::io::Error::last_os_error()
         )));
     }
-    Ok(Keyboard(file))
+    Ok(Keyboard {
+        file,
+        created: std::time::Instant::now(),
+    })
 }
 
 /// Creates the keyboard now (if allowed), so the first paste is not lost while
@@ -134,7 +145,14 @@ pub fn press_ctrl_v() -> Result<()> {
         .map_err(|_| Error::Backend("virtual keyboard lock poisoned".into()))?;
     if slot.is_none() {
         *slot = Some(create()?);
-        std::thread::sleep(SETTLE);
+    }
+    // A keyboard created moments ago (here, or by `prepare` at start-up) may not
+    // be in use by the compositor yet.
+    if let Some(keyboard) = slot.as_ref() {
+        let age = keyboard.created.elapsed();
+        if age < SETTLE {
+            std::thread::sleep(SETTLE - age);
+        }
     }
     let result = slot.as_mut().map_or(Ok(()), type_ctrl_v);
     if result.is_err() {
@@ -156,7 +174,7 @@ fn type_ctrl_v(keyboard: &mut Keyboard) -> Result<()> {
                 )
             };
             keyboard
-                .0
+                .file
                 .write_all(bytes)
                 .map_err(|e| Error::Backend(format!("{UINPUT}: {e}")))?;
         }

@@ -53,25 +53,30 @@ without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>.
   the user at the computer use `/dev/uinput`, the same access Steam's `steam-devices` package gives
   game controllers.
 
-  That access is not limited to Klipp: any program running as you, while you are at the computer,
-  can then create input devices and so type into other windows. To turn it off, delete the rule
-  and reload udev; Klipp then uses the desktop's permission (next item):
+  That access is not limited to Klipp: any program running as you can then create input devices
+  (keyboards, mice) and so type or click anywhere, including password prompts and the lock screen.
+  It does not let programs read your keystrokes (the `input` group does). The check is made when a
+  device is opened, so a program that opened it while you were at the computer keeps it.
+
+  To turn it off for good (an update would bring a deleted file back), mask the rule and reboot;
+  Klipp then uses `wtype`/`ydotool` or the desktop's permission (below):
 
   ```bash
-  sudo rm /usr/lib/udev/rules.d/70-klipp-uinput.rules
-  sudo udevadm control --reload-rules && sudo udevadm trigger --sysname-match=uinput
+  sudo ln -s /dev/null /etc/udev/rules.d/70-klipp-uinput.rules
+  sudo reboot
   ```
 
   Keys are sent by position, like ydotool: right on QWERTY-like layouts (US, Vietnamese…), wrong
   on Dvorak and similar.
-- **Wayland, otherwise** (the AppImage, or without the rule): Klipp presses
+- **Wayland, without access to `/dev/uinput`** (the AppImage, or the rule masked): Klipp presses
   <kbd>Ctrl</kbd>+<kbd>V</kbd> through the desktop's RemoteDesktop portal (GNOME, KDE). The first
   time you choose an entry, the desktop asks whether Klipp may control the keyboard; allow it once,
   and Klipp keeps the permission (a restore token in its data folder, readable only by you). GNOME
   calls this "remote desktop" and shows its indicator for a moment on each paste: nothing leaves
   your computer. If you refuse, Klipp copies the entry and you press <kbd>Ctrl</kbd>+<kbd>V</kbd>,
   until it restarts.
-- **wtype or ydotool**, when they work, are used before the portal: `wtype` on compositors with
+- **wtype or ydotool**, when they work, are used before the portal (`wtype` even before the virtual
+  keyboard, as it types the right character on any layout): `wtype` on compositors with
   the virtual-keyboard protocol (Sway, Hyprland), [`ydotool`](https://github.com/ReimuNotMoe/ydotool)
   anywhere. ydotool needs its `ydotoold` service, which needs access to `/dev/uinput`; on Ubuntu
   the packaged service fails until your user is in the `input` group (`sudo usermod -aG input

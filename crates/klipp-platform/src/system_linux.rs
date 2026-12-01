@@ -164,23 +164,28 @@ pub fn send_paste(target: AppRef) -> Result<()> {
     match Session::current() {
         Session::X11 => x11_paste(target),
         Session::Wayland => {
-            // Klipp's own virtual keyboard first (the .deb's udev rule allows it).
+            let path = std::env::var_os("PATH").unwrap_or_default();
             let mut last_error = None;
+            // wtype first when installed: it types the character whatever the
+            // keyboard layout (and fails at once on GNOME and KDE). Then Klipp's
+            // own virtual keyboard (the .deb's udev rule allows it), which sends
+            // key positions like ydotool.
+            if let Some(tool) = find_in_path("wtype", &path) {
+                match run_tool(&tool, WTYPE_ARGS) {
+                    Ok(()) => return Ok(()),
+                    Err(e) => last_error = Some(e),
+                }
+            }
             if crate::linux::uinput::writable() {
                 match crate::linux::uinput::press_ctrl_v() {
                     Ok(()) => return Ok(()),
                     Err(e) => last_error = Some(e),
                 }
             }
-            // wtype fails on compositors without the virtual-keyboard protocol
-            // (GNOME, KDE), and ydotool 0.1 (Ubuntu 22.04) takes a different
-            // syntax than 1.x: try each in turn until one works.
-            let path = std::env::var_os("PATH").unwrap_or_default();
-            let attempts: [(&str, &[&str]); 3] = [
-                ("wtype", WTYPE_ARGS),
-                ("ydotool", YDOTOOL_ARGS),
-                ("ydotool", YDOTOOL_LEGACY_ARGS),
-            ];
+            // ydotool 0.1 (Ubuntu 22.04) takes a different syntax than 1.x: try
+            // each in turn until one works.
+            let attempts: [(&str, &[&str]); 2] =
+                [("ydotool", YDOTOOL_ARGS), ("ydotool", YDOTOOL_LEGACY_ARGS)];
             let ydotool_daemon = ydotool_ready();
             for (name, args) in attempts {
                 // ydotool 1.x without its daemon only fails; 0.1.x (legacy

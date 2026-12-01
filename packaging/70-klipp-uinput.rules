@@ -3,7 +3,8 @@
 # them on Wayland, where apps may not press keys in other apps' windows.
 # Steam's steam-devices package grants the same for game controllers.
 #
-# Any program running as that user can then create input devices too. Remove
-# this file (and run `sudo udevadm control --reload-rules`) to turn it off;
-# Klipp then pastes through the desktop's permission dialog instead.
+# Any program running as that user can then create input devices too (it cannot
+# read keystrokes). To turn it off for good, mask this rule and reboot:
+#   sudo ln -s /dev/null /etc/udev/rules.d/70-klipp-uinput.rules
+# Klipp then pastes through wtype/ydotool or the desktop's permission dialog.
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
