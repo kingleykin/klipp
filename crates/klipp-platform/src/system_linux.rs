@@ -506,18 +506,16 @@ fn ydotool_ready() -> bool {
     })
 }
 
-/// Where `ydotool` 1.x looks for its daemon: `$YDOTOOL_SOCKET`, else
-/// `$XDG_RUNTIME_DIR/.ydotool_socket`, else `/tmp/.ydotool_socket`.
+/// Where `ydotool` 1.x looks for its daemon, the same way it does:
+/// `$YDOTOOL_SOCKET`, else `$XDG_RUNTIME_DIR/.ydotool_socket` when that is
+/// set, else `/tmp/.ydotool_socket`.
 fn ydotool_socket() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("YDOTOOL_SOCKET").filter(|p| !p.is_empty()) {
-        return Some(PathBuf::from(path));
-    }
-    let candidates = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|d| !d.is_empty())
-        .map(|d| PathBuf::from(d).join(".ydotool_socket"))
-        .into_iter()
-        .chain(std::iter::once(PathBuf::from("/tmp/.ydotool_socket")));
-    candidates.into_iter().find(|p| p.exists())
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    Some(match (var("YDOTOOL_SOCKET"), var("XDG_RUNTIME_DIR")) {
+        (Some(socket), _) => PathBuf::from(socket),
+        (None, Some(runtime)) => PathBuf::from(runtime).join(".ydotool_socket"),
+        (None, None) => PathBuf::from("/tmp/.ydotool_socket"),
+    })
 }
 
 /// `wtype` first (no daemon or extra permissions; works on compositors with the

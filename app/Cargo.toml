@@ -38,4 +38,4 @@ ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "gl
 futures-util = { version = "0.3.34", default-features = false }
 gtk = "0.19"
 libloading = "0.9.1"
-webkit2gtk = "3"
+webkit2gtk = { version = "3", features = ["v2_16"] }

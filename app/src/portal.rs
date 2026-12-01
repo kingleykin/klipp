@@ -380,7 +380,7 @@ async fn run(
 
     // Pasting for you without wtype/ydotool goes through the same registered
     // connection (remote_paste.rs).
-    tauri::async_runtime::spawn(crate::remote_paste::init(connection.clone()));
+    tauri::async_runtime::spawn(crate::remote_paste::init(app.clone(), connection.clone()));
 
     let portal = GlobalShortcuts::with_connection(connection.clone())
         .await

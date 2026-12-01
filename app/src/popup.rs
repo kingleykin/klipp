@@ -303,7 +303,10 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
         }
     }
     if !crate::can_paste() {
-        state.needs_accessibility.store(true, Ordering::Relaxed);
+        // Only macOS has a permission page to send the user to.
+        if cfg!(target_os = "macos") {
+            state.needs_accessibility.store(true, Ordering::Relaxed);
+        }
         let _ = app.emit(crate::STATUS_CHANGED, ());
         let why = if cfg!(target_os = "macos") {
             "press ⌘V to paste (Klipp lacks the Accessibility permission)"
@@ -335,6 +338,8 @@ pub fn paste(app: &AppHandle, id: Option<i64>, press: bool, plain: bool) -> Resu
             };
             if let Err(e) = result {
                 log::warn!("entry copied, but not pasted: {e}");
+                // A refusal changes what the popup offers (paste or copy).
+                crate::status_changed(&app);
             }
         });
         return Ok(format!("pasting #{}", entry.id));
