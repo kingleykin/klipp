@@ -16,7 +16,7 @@ Set `KLIPP_HOME=/some/dir` to keep both in one directory instead (handy for test
 
 ```toml
 [hotkeys]
-toggle_history = "Cmd+Shift+V"        # "Super+Shift+V" on Linux
+toggle_history = "Cmd+Shift+V"        # "Ctrl+Alt+V" on Linux
 paste_plain_last = "Cmd+Alt+Shift+V"  # "" on Linux
 pause_recording = ""                  # empty = no shortcut
 clear_history = ""

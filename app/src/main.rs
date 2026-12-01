@@ -1,7 +1,7 @@
 //! Klipp desktop app.
 //!
 //! Lives in the menu bar (no Dock icon). A global shortcut (⌘⇧V on macOS,
-//! Super+V on Linux) toggles the history popup next to the text caret; choosing
+//! Ctrl+Alt+V on Linux) toggles the history popup next to the text caret; choosing
 //! an entry pastes it into the app you were typing in. `klipp toggle` and friends
 //! control it over a Unix socket.
 
@@ -654,8 +654,11 @@ fn forward_command(arg: &str) -> Option<i32> {
 }
 
 /// Klipp 0.2.0 used Super+V (popup) and Super+Shift+V (paste newest) on Linux.
-/// Super+V belongs to the desktop, so a config still holding exactly that pair is
-/// moved to the new defaults (and saved, so Settings shows the truth).
+/// Super+V belongs to the desktop, so a config still holding exactly that pair,
+/// which nobody would pick on purpose, is moved to the current defaults (and
+/// saved, so Settings shows the truth). Later defaults are not moved: someone
+/// may have chosen them, and on Wayland the desktop keeps the shortcut it
+/// already confirmed anyway.
 fn migrate_linux_shortcuts(mut config: Config, path: &std::path::Path) -> Config {
     if !cfg!(target_os = "linux") {
         return config;
@@ -667,7 +670,7 @@ fn migrate_linux_shortcuts(mut config: Config, path: &std::path::Path) -> Config
         let defaults = Config::default().hotkeys;
         config.hotkeys.toggle_history = defaults.toggle_history;
         config.hotkeys.paste_plain_last = defaults.paste_plain_last;
-        log::info!("moved the Linux shortcuts to the new defaults (Super+Shift+V opens the history)");
+        log::info!("moved the Linux shortcuts to the new defaults (Ctrl+Alt+V opens the history)");
         if path.exists()
             && let Err(e) = config.save(path)
         {

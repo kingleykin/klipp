@@ -16,7 +16,7 @@ klipp daemon                                                       record withou
   terminal, that is the terminal). Without an ID it uses the newest entry.
 - `toggle`, `open`, `close`, `settings` and `status` talk to the running app; `status` prints one
   line such as
-  `recording=yes paused=no accessibility=no popup=closed shortcuts=Super+Shift+V problems=0`.
+  `recording=yes paused=no accessibility=no popup=closed shortcuts=Ctrl+Alt+V problems=0`.
 - `daemon` records the clipboard without the desktop app, for servers or minimal setups.
 
 Examples:

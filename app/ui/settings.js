@@ -211,17 +211,19 @@ function renderSystemShortcuts() {
     }
   });
   const extra = [];
-  if (settings.inputMethod) {
+  const toggleKeys = bound.get("toggle_history") ?? "";
+  if (settings.inputMethod && /super|meta|logo/i.test(toggleKeys)) {
     // Input methods see keys before the desktop's shortcuts while a text field
-    // has focus, and some type a letter instead (the shortcut never fires).
-    const keys = bound.get("toggle_history") ?? "the shortcut";
+    // has focus, and some type a letter for Super combinations (the shortcut
+    // never fires); Ctrl and Alt combinations get through.
+    const keys = toggleKeys;
     const warning = document.createElement("p");
     warning.className = "notice warning";
     warning.style.margin = "0 12px 12px";
     warning.textContent =
       `Your input method (${settings.inputMethod}) may catch ${keys} while you type in a text field. ` +
       "Some input methods, Vietnamese ones for example, then type a letter and the history does not open. " +
-      "Switch to your plain keyboard layout (Super+Space) first, or set a shortcut with Ctrl or Alt in System Settings.";
+      "Switch to your plain keyboard layout (Super+Space) first, or set a shortcut with Ctrl or Alt, such as Ctrl+Alt+V, in System Settings.";
     extra.push(warning);
   }
   $("shortcut-rows").replaceChildren(...rows, note, ...extra, button);

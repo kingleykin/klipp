@@ -495,7 +495,7 @@ pub fn open_project_page() -> Result<(), String> {
 
 /// The input method in use, if any. On GNOME Wayland an input method sees keys
 /// before the desktop's shortcuts whenever a text field has focus, and some
-/// (Vietnamese ones such as Bamboo) turn Super+Shift+V into a typed letter.
+/// (Vietnamese ones such as Unikey) turn Super+Shift+V into a typed letter.
 #[cfg(target_os = "linux")]
 fn input_method() -> Option<String> {
     let gnome = std::process::Command::new("gsettings")

@@ -9,9 +9,11 @@ GNOME 50 on Wayland. KDE Plasma and Hyprland are untested.
 
 ## Shortcut
 
-Klipp opens with <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. <kbd>Super</kbd>+<kbd>V</kbd> is
-left to the desktop (GNOME's notification list, KDE's Klipper), and
-<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> is paste in terminals.
+Klipp opens with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>. <kbd>Super</kbd>+<kbd>V</kbd> is left to the desktop (GNOME's
+notification list, KDE's Klipper), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> is paste in
+terminals, and input methods let <kbd>Ctrl</kbd>+<kbd>Alt</kbd> combinations through (see below).
+Versions 0.2.1–0.3.1 used <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, and an existing setup
+keeps it: change it once in Settings → Shortcuts (on Wayland, **Change in System Settings…**).
 
 - **X11:** Klipp registers the shortcut itself. Change it in Settings → Shortcuts.
 - **Wayland** (GNOME 48+, KDE Plasma, Hyprland): apps cannot grab keys, so Klipp asks the desktop
@@ -21,19 +23,24 @@ left to the desktop (GNOME's notification list, KDE's Klipper), and
 - **Desktops without that portal** (Sway, older GNOME): add a shortcut in your keyboard settings
   that runs `klipp toggle` (with the AppImage: `/path/to/Klipp.AppImage toggle`).
 
-<img src="images/settings-linux.jpg" width="560" alt="Settings on Linux: shortcuts managed by the desktop, and a warning that the input method may catch Super+Shift+V">
+<img src="images/settings-linux.jpg" width="560" alt="Settings on Linux: shortcuts managed by the desktop">
 
 ## Input methods (Vietnamese and others)
 
 With an input method (IBus, Fcitx; for Vietnamese, Bamboo or Unikey), GNOME on Wayland lets the
 input method see keys before the desktop's shortcuts whenever a text field has focus. Some input
-methods, Vietnamese ones among them, then turn <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> into
-an underlined, unconfirmed "V", and the history does not open.
+methods turn <kbd>Super</kbd> combinations into typed letters: ibus-unikey, for example, only
+lets keys with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> through, so <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> becomes an underlined,
+unconfirmed "V" and the history does not open. Keys with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> pass
+through the Vietnamese input methods (Bamboo, Unikey), which is why <kbd>Ctrl</kbd>+<kbd>C</kbd> still copies and why
+Klipp's default is <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>.
 
-- Switch to your plain keyboard layout first (<kbd>Super</kbd>+<kbd>Space</kbd>), or
-- give Klipp a shortcut with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> in GNOME Settings → Apps → Klipp.
+If Klipp's shortcut uses <kbd>Super</kbd>:
 
-Klipp's Settings window shows a warning when it sees an input method.
+- change it to <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> (Settings → Shortcuts → **Change in System Settings…**), or
+- switch to your plain keyboard layout first (<kbd>Super</kbd>+<kbd>Space</kbd>).
+
+Klipp's Settings window warns when it sees an input method and the shortcut uses <kbd>Super</kbd>.
 
 ## Pasting for you
 

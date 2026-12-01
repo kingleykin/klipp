@@ -6,7 +6,7 @@
 
 <p align="center">
   Lịch sử clipboard, chỉ cách một phím tắt.<br>
-  macOS · Linux · <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> / <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>
+  macOS · Linux · <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
   <img src="docs/images/settings-shortcuts.jpg" width="380" alt="Cài đặt, mục Shortcuts: nút ghi phím tắt cho từng chức năng">
   <img src="docs/images/settings-general.jpg" width="380" alt="Cài đặt, mục General: mở cùng máy và tự động cập nhật">
   <img src="docs/images/setup-macos.jpg" width="380" alt="Bảng lịch sử xin quyền Accessibility trên macOS">
-  <img src="docs/images/settings-linux.jpg" width="380" alt="Cài đặt trên Linux, kèm cảnh báo về bộ gõ">
+  <img src="docs/images/settings-linux.jpg" width="380" alt="Cài đặt trên Linux: các phím tắt do hệ thống quản lý">
 </p>
 </details>
 
@@ -100,12 +100,12 @@ Máy ARM64 thì dùng file có đuôi `_arm64.deb` hoặc `_aarch64.AppImage`.
 
 Sau đó mở **Klipp** từ danh sách ứng dụng. Trên Wayland (mặc định của Ubuntu), GNOME sẽ hỏi xác nhận phím tắt của Klipp: bấm **Add**. Muốn Klipp tự dán trên Wayland, cài [`ydotool`](https://github.com/ReimuNotMoe/ydotool) (GNOME, KDE) hoặc `wtype` (Sway, Hyprland); nếu không, bạn tự bấm <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
-**Gõ tiếng Việt?** Bộ gõ như Bamboo hay Unikey có thể "nuốt" <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> khi bạn đang gõ trong ô văn bản: màn hình hiện chữ "V" gạch chân thay vì mở bảng. Chuyển sang bàn phím thường (<kbd>Super</kbd>+<kbd>Space</kbd>) trước khi bấm, hoặc đặt phím tắt có <kbd>Ctrl</kbd> hay <kbd>Alt</kbd> trong GNOME Settings → Apps → Klipp. Xem thêm ở [ghi chú cho Linux](docs/linux.md#input-methods-vietnamese-and-others) (tiếng Anh).
+Phím tắt là <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>: bộ gõ tiếng Việt và các ngôn ngữ khác (IBus, Fcitx) cho phím này đi qua kể cả khi bạn đang gõ. Nếu bạn đổi sang phím có <kbd>Super</kbd>, bộ gõ có thể "nuốt" phím tắt; xem [ghi chú cho Linux](docs/linux.md#input-methods-vietnamese-and-others) (tiếng Anh).
 
 ## Cách dùng
 
 1. Copy như bình thường. Khi Klipp đang chạy, mọi thứ bạn copy đều được ghi lại.
-2. Ở chỗ muốn dán, bấm <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> (macOS) hoặc <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> (Linux).
+2. Ở chỗ muốn dán, bấm <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> (macOS) hoặc <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> (Linux).
 3. Chọn mục bằng phím mũi tên hoặc gõ để tìm, rồi bấm <kbd>↵</kbd>. Klipp dán vào ứng dụng bạn đang dùng.
 
 | Phím trong bảng lịch sử | Tác dụng |
@@ -137,7 +137,7 @@ Klipp cần quyền để bấm dán thay bạn: **Accessibility** trên macOS, 
 
 ### Bấm phím tắt lại ra chữ "V" thay vì mở Klipp (Linux)
 
-Bộ gõ đã "nuốt" phím tắt. Chuyển sang bàn phím thường trước (<kbd>Super</kbd>+<kbd>Space</kbd>), hoặc đặt phím tắt có <kbd>Ctrl</kbd> hay <kbd>Alt</kbd> trong GNOME Settings → Apps → Klipp.
+Bộ gõ đã "nuốt" phím tắt: trên GNOME Wayland, bộ gõ nhận phím trước phím tắt của hệ thống, và một số bộ gõ (như Unikey) biến tổ hợp có <kbd>Super</kbd> thành chữ. Hãy dùng <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>, phím mặc định của Klipp từ bản 0.3.2: mở **Settings → Shortcuts → Change in System Settings…** trong Klipp rồi đặt phím ở đó. Hoặc chuyển sang bàn phím thường (<kbd>Super</kbd>+<kbd>Space</kbd>) trước khi bấm phím tắt.
 
 ### Cập nhật hoạt động thế nào?
 

@@ -6,7 +6,7 @@
 
 <p align="center">
   Your clipboard history, one shortcut away.<br>
-  macOS · Linux · <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> / <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>
+  macOS · Linux · <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
   <img src="docs/images/settings-shortcuts.jpg" width="380" alt="Settings, Shortcuts: a recorder button for each action">
   <img src="docs/images/settings-general.jpg" width="380" alt="Settings, General: Launch at login and automatic updates">
   <img src="docs/images/setup-macos.jpg" width="380" alt="The popup asking for the Accessibility permission on macOS">
-  <img src="docs/images/settings-linux.jpg" width="380" alt="Settings on Linux, with a warning about input methods">
+  <img src="docs/images/settings-linux.jpg" width="380" alt="Settings on Linux: the shortcuts the desktop manages">
 </p>
 </details>
 
@@ -98,12 +98,12 @@ On ARM64, use the files ending in `_arm64.deb` or `_aarch64.AppImage`.
 
 Then start **Klipp** from the app menu. On Wayland (Ubuntu's default), GNOME asks you to confirm Klipp's shortcut: click **Add**. To have Klipp paste for you on Wayland, install [`ydotool`](https://github.com/ReimuNotMoe/ydotool) (GNOME, KDE) or `wtype` (Sway, Hyprland); otherwise press <kbd>Ctrl</kbd>+<kbd>V</kbd> yourself.
 
-**Typing Vietnamese?** An input method such as Bamboo or Unikey can catch <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> while you type in a text field. See [Linux notes](docs/linux.md#input-methods-vietnamese-and-others).
+The shortcut is <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>: input methods for Vietnamese and other languages (IBus, Fcitx) let it through even while you type. If you pick a shortcut with <kbd>Super</kbd> instead, see [Linux notes](docs/linux.md#input-methods-vietnamese-and-others).
 
 ## How to use
 
 1. Copy as usual. Klipp records everything you copy while it runs.
-2. Where you want to paste, press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> (macOS) or <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> (Linux).
+2. Where you want to paste, press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> (macOS) or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> (Linux).
 3. Pick an entry with the arrow keys or type to search, then press <kbd>↵</kbd>. Klipp pastes it into the app you were in.
 
 | Key in the history | Action |
@@ -135,7 +135,7 @@ Klipp needs permission to press paste for you: **Accessibility** on macOS, `ydot
 
 ### The shortcut types a "V" instead of opening Klipp (Linux)
 
-Your input method caught the shortcut. Switch to your plain keyboard layout first (<kbd>Super</kbd>+<kbd>Space</kbd>), or give Klipp a shortcut with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> in GNOME Settings → Apps → Klipp. More in [Linux notes](docs/linux.md).
+Your input method caught the shortcut: on GNOME Wayland it sees keys before the desktop's shortcuts, and some input methods (such as Unikey) type a letter for <kbd>Super</kbd> combinations. Use <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>, Klipp's default since 0.3.2: open Klipp's **Settings → Shortcuts → Change in System Settings…** and set it there. Or switch to your plain keyboard layout (<kbd>Super</kbd>+<kbd>Space</kbd>) before pressing the shortcut. More in [Linux notes](docs/linux.md).
 
 ### How do updates work?
 
