@@ -53,16 +53,16 @@
 
 Tải file cho máy của bạn ở **[bản phát hành mới nhất](https://github.com/kingleykin/klipp/releases/latest)**.
 
-Phiên bản mới nhất: **0.3.4**
+Phiên bản mới nhất: **0.3.5**
 
 | Hệ thống | Tải về |
 |---|---|
-| macOS 11+, chip Apple (M1 trở lên) | [Klipp_0.3.4_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_aarch64.dmg) |
-| macOS 11+, chip Intel | [Klipp_0.3.4_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_x64.dmg) |
-| Ubuntu / Debian, x86_64 | [Klipp_0.3.4_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_amd64.deb) |
-| Ubuntu / Debian, arm64 | [Klipp_0.3.4_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_arm64.deb) |
-| Linux bất kỳ, x86_64 | [Klipp_0.3.4_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_amd64.AppImage) |
-| Linux bất kỳ, arm64 | [Klipp_0.3.4_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_aarch64.AppImage) |
+| macOS 11+, chip Apple (M1 trở lên) | [Klipp_0.3.5_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_aarch64.dmg) |
+| macOS 11+, chip Intel | [Klipp_0.3.5_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_x64.dmg) |
+| Ubuntu / Debian, x86_64 | [Klipp_0.3.5_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_amd64.deb) |
+| Ubuntu / Debian, arm64 | [Klipp_0.3.5_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_arm64.deb) |
+| Linux bất kỳ, x86_64 | [Klipp_0.3.5_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_amd64.AppImage) |
+| Linux bất kỳ, arm64 | [Klipp_0.3.5_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_aarch64.AppImage) |
 
 > Klipp chưa được ký bằng Apple Developer ID, nên lần đầu mở macOS sẽ cảnh báo. Các bước dưới đây chỉ cần làm một lần.
 

@@ -53,16 +53,16 @@
 
 Download the file for your system from the **[latest release](https://github.com/kingleykin/klipp/releases/latest)**.
 
-Latest version: **0.3.4**
+Latest version: **0.3.5**
 
 | System | Download |
 |---|---|
-| macOS 11+, Apple Silicon (M1 and later) | [Klipp_0.3.4_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_aarch64.dmg) |
-| macOS 11+, Intel | [Klipp_0.3.4_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_x64.dmg) |
-| Ubuntu / Debian, x86_64 | [Klipp_0.3.4_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_amd64.deb) |
-| Ubuntu / Debian, arm64 | [Klipp_0.3.4_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_arm64.deb) |
-| Linux, any distro, x86_64 | [Klipp_0.3.4_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_amd64.AppImage) |
-| Linux, any distro, arm64 | [Klipp_0.3.4_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.4/Klipp_0.3.4_aarch64.AppImage) |
+| macOS 11+, Apple Silicon (M1 and later) | [Klipp_0.3.5_aarch64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_aarch64.dmg) |
+| macOS 11+, Intel | [Klipp_0.3.5_x64.dmg](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_x64.dmg) |
+| Ubuntu / Debian, x86_64 | [Klipp_0.3.5_amd64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_amd64.deb) |
+| Ubuntu / Debian, arm64 | [Klipp_0.3.5_arm64.deb](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_arm64.deb) |
+| Linux, any distro, x86_64 | [Klipp_0.3.5_amd64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_amd64.AppImage) |
+| Linux, any distro, arm64 | [Klipp_0.3.5_aarch64.AppImage](https://github.com/kingleykin/klipp/releases/download/v0.3.5/Klipp_0.3.5_aarch64.AppImage) |
 
 > Klipp is not signed with an Apple Developer ID yet, so macOS warns you the first time. The steps below are needed once.
 
