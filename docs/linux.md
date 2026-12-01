@@ -9,9 +9,10 @@ GNOME 50 on Wayland. KDE Plasma and Hyprland are untested.
 
 ## Shortcut
 
-Klipp opens with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>. <kbd>Super</kbd>+<kbd>V</kbd> is left to the desktop (GNOME's
+Klipp opens with <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>. <kbd>Super</kbd>+<kbd>V</kbd> is left to the desktop (GNOME's
 notification list, KDE's Klipper), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> is paste in
-terminals, and input methods let <kbd>Ctrl</kbd>+<kbd>Alt</kbd> combinations through (see below).
+terminals, and input methods let combinations with <kbd>Alt</kbd> through (see below). <kbd>Super</kbd>
+and <kbd>Alt</kbd> sit side by side, so it is as easy to press as <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>.
 Versions 0.2.1–0.3.1 used <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, and an existing setup
 keeps it: change it once in Settings → Shortcuts (on Wayland, **Change in System Settings…**).
 
@@ -33,14 +34,15 @@ methods turn <kbd>Super</kbd> combinations into typed letters: ibus-unikey, for 
 lets keys with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> through, so <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> becomes an underlined,
 unconfirmed "V" and the history does not open. Keys with <kbd>Ctrl</kbd> or <kbd>Alt</kbd> pass
 through the Vietnamese input methods (Bamboo, Unikey), which is why <kbd>Ctrl</kbd>+<kbd>C</kbd> still copies and why
-Klipp's default is <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>.
+Klipp's default, <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>, works while you type.
 
-If Klipp's shortcut uses <kbd>Super</kbd>:
+If Klipp's shortcut uses <kbd>Super</kbd> without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>:
 
-- change it to <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> (Settings → Shortcuts → **Change in System Settings…**), or
+- change it to <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> (Settings → Shortcuts → **Change in System Settings…**), or
 - switch to your plain keyboard layout first (<kbd>Super</kbd>+<kbd>Space</kbd>).
 
-Klipp's Settings window warns when it sees an input method and the shortcut uses <kbd>Super</kbd>.
+Klipp's Settings window warns when it sees an input method and the shortcut uses <kbd>Super</kbd>
+without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>.
 
 ## Pasting for you
 

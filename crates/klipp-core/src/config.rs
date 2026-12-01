@@ -74,12 +74,13 @@ impl Default for Hotkeys {
             // Super+V belongs to the desktop on Linux (GNOME's notification list,
             // KDE's Klipper). On GNOME Wayland an input method sees keys before the
             // desktop's shortcuts, and some (ibus-unikey, for Vietnamese) turn
-            // Super+Shift+V into a typed "V"; they all let Ctrl+Alt combinations
-            // through, so the popup uses Ctrl+Alt+V. "Paste newest" is left unbound
+            // Super+Shift+V into a typed "V"; they let combinations with Ctrl or
+            // Alt through, so the popup uses Super+Alt+V (easy to press: Super and
+            // Alt sit side by side). "Paste newest" is left unbound
             // there: Ctrl+V pastes the newest copy anyway (only without stripping
             // its formatting).
             Hotkeys {
-                toggle_history: Binding::default_of("Ctrl+Alt+V"),
+                toggle_history: Binding::default_of("Super+Alt+V"),
                 paste_plain_last: Binding::unbound(),
                 pause_recording: Binding::unbound(),
                 clear_history: Binding::unbound(),

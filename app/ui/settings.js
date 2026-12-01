@@ -212,10 +212,11 @@ function renderSystemShortcuts() {
   });
   const extra = [];
   const toggleKeys = bound.get("toggle_history") ?? "";
-  if (settings.inputMethod && /super|meta|logo/i.test(toggleKeys)) {
-    // Input methods see keys before the desktop's shortcuts while a text field
-    // has focus, and some type a letter for Super combinations (the shortcut
-    // never fires); Ctrl and Alt combinations get through.
+  // Input methods see keys before the desktop's shortcuts while a text field
+  // has focus, and some type a letter for Super combinations (the shortcut never
+  // fires); combinations with Ctrl or Alt get through.
+  const caught = /super|meta|logo/i.test(toggleKeys) && !/ctrl|control|primary|alt/i.test(toggleKeys);
+  if (settings.inputMethod && caught) {
     const keys = toggleKeys;
     const warning = document.createElement("p");
     warning.className = "notice warning";
@@ -223,7 +224,7 @@ function renderSystemShortcuts() {
     warning.textContent =
       `Your input method (${settings.inputMethod}) may catch ${keys} while you type in a text field. ` +
       "Some input methods, Vietnamese ones for example, then type a letter and the history does not open. " +
-      "Switch to your plain keyboard layout (Super+Space) first, or set a shortcut with Ctrl or Alt, such as Ctrl+Alt+V, in System Settings.";
+      "Switch to your plain keyboard layout (Super+Space) first, or set a shortcut with Alt or Ctrl, such as Super+Alt+V, in System Settings.";
     extra.push(warning);
   }
   $("shortcut-rows").replaceChildren(...rows, note, ...extra, button);

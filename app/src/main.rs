@@ -1,7 +1,7 @@
 //! Klipp desktop app.
 //!
 //! Lives in the menu bar (no Dock icon). A global shortcut (⌘⇧V on macOS,
-//! Ctrl+Alt+V on Linux) toggles the history popup next to the text caret; choosing
+//! Super+Alt+V on Linux) toggles the history popup next to the text caret; choosing
 //! an entry pastes it into the app you were typing in. `klipp toggle` and friends
 //! control it over a Unix socket.
 
@@ -670,7 +670,7 @@ fn migrate_linux_shortcuts(mut config: Config, path: &std::path::Path) -> Config
         let defaults = Config::default().hotkeys;
         config.hotkeys.toggle_history = defaults.toggle_history;
         config.hotkeys.paste_plain_last = defaults.paste_plain_last;
-        log::info!("moved the Linux shortcuts to the new defaults (Ctrl+Alt+V opens the history)");
+        log::info!("moved the Linux shortcuts to the new defaults (Super+Alt+V opens the history)");
         if path.exists()
             && let Err(e) = config.save(path)
         {

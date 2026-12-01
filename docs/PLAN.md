@@ -16,7 +16,7 @@ Theo ngôn ngữ **Liquid Glass** của macOS 26:
 | | Phím mặc định | Hành vi |
 |---|---|---|
 | macOS | ⌘⇧V | Nhấn lần 1 mở popup, nhấn lần 2 đóng |
-| Linux | Ctrl+Alt+V | Như trên (Super+V để lại cho GNOME/KDE; Ctrl+Shift+V là phím dán của terminal; bộ gõ tiếng Việt trên GNOME Wayland "nuốt" tổ hợp có Super, nên từ 0.3.2 dùng Ctrl+Alt+V) |
+| Linux | Super+Alt+V | Như trên (Super+V để lại cho GNOME/KDE; Ctrl+Shift+V là phím dán của terminal; bộ gõ tiếng Việt trên GNOME Wayland "nuốt" tổ hợp có Super, nhưng cho tổ hợp có Alt đi qua, nên từ 0.3.2 dùng Super+Alt+V, dễ bấm vì Super và Alt nằm sát nhau) |
 
 Popup đóng khi nhấn lại phím tắt, nhấn Esc, click ra ngoài, hoặc sau khi chọn một mục để dán.
 Popup hiện gần vị trí con trỏ soạn thảo (macOS qua Accessibility API), nếu không lấy được thì hiện cạnh con trỏ chuột.

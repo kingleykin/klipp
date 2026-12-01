@@ -466,7 +466,7 @@ mod tests {
         let hk = |s: &str| Hotkey::parse(s).unwrap();
         assert_eq!(trigger(&hk("Super+Shift+V")), "SHIFT+LOGO+v");
         assert_eq!(trigger(&hk("Ctrl+Alt+Space")), "CTRL+ALT+space");
-        assert_eq!(trigger(&hk("Ctrl+Alt+V")), "CTRL+ALT+v");
+        assert_eq!(trigger(&hk("Super+Alt+V")), "ALT+LOGO+v");
         assert_eq!(trigger(&hk("Ctrl+PageDown")), "CTRL+Page_Down");
         assert_eq!(trigger(&hk("Super+F5")), "LOGO+F5");
     }

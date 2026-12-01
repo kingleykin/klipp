@@ -57,7 +57,7 @@
       "icons/icon.png"
     ],
     "copyright": "© 2026 The Klipp contributors",
-    "longDescription": "Clipboard history for macOS and Linux, like Windows Win+V. Press Cmd+Shift+V (Ctrl+Alt+V on Linux) to open the history and paste any earlier copy.",
+    "longDescription": "Clipboard history for macOS and Linux, like Windows Win+V. Press Cmd+Shift+V (Super+Alt+V on Linux) to open the history and paste any earlier copy.",
     "macOS": {
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-",
