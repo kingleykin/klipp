@@ -98,7 +98,7 @@ chmod +x Klipp_*_amd64.AppImage
 
 On ARM64, use the files ending in `_arm64.deb` or `_aarch64.AppImage`.
 
-Then start **Klipp** from the app menu. On Wayland (Ubuntu's default), GNOME asks you to confirm Klipp's shortcut: click **Add**. The first time you choose an entry, GNOME also asks whether Klipp may control the keyboard, so that it can press <kbd>Ctrl</kbd>+<kbd>V</kbd> for you: allow it once. If you refuse, Klipp copies the entry and you press <kbd>Ctrl</kbd>+<kbd>V</kbd> yourself.
+Then start **Klipp** from the app menu. On Wayland (Ubuntu's default), GNOME asks you to confirm Klipp's shortcut: click **Add**. The `.deb` lets Klipp press <kbd>Ctrl</kbd>+<kbd>V</kbd> for you with its own virtual keyboard; see [Linux notes](docs/linux.md#pasting-for-you) for what that allows and how to turn it off. With the AppImage, GNOME asks once whether Klipp may control the keyboard.
 
 The shortcut is <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>: the <kbd>Alt</kbd> in it lets it through input methods for Vietnamese and other languages (IBus, Fcitx) even while you type, and <kbd>Super</kbd> and <kbd>Alt</kbd> sit side by side. If you pick a shortcut with <kbd>Super</kbd> but without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>, see [Linux notes](docs/linux.md#input-methods-vietnamese-and-others).
 

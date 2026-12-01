@@ -72,9 +72,12 @@
         ],
         "files": {
           "/usr/bin/klipp": "../dist/klipp",
-          "/usr/share/applications/io.github.kingleykin.klipp.desktop": "../packaging/io.github.kingleykin.klipp.desktop"
+          "/usr/share/applications/io.github.kingleykin.klipp.desktop": "../packaging/io.github.kingleykin.klipp.desktop",
+          "/usr/lib/udev/rules.d/70-klipp-uinput.rules": "../packaging/70-klipp-uinput.rules"
         },
-        "desktopTemplate": "../packaging/Klipp.desktop.hbs"
+        "desktopTemplate": "../packaging/Klipp.desktop.hbs",
+        "postInstallScript": "../packaging/deb-postinst.sh",
+        "postRemoveScript": "../packaging/deb-postrm.sh"
       }
     },
     "createUpdaterArtifacts": true

@@ -47,24 +47,36 @@ without <kbd>Alt</kbd> or <kbd>Ctrl</kbd>.
 ## Pasting for you
 
 - **X11:** works out of the box (XTEST).
-- **Wayland:** Klipp presses <kbd>Ctrl</kbd>+<kbd>V</kbd> through the desktop's RemoteDesktop portal
-  (GNOME, KDE). The first time you choose an entry, the desktop asks whether Klipp may control the
-  keyboard; allow it once, and Klipp keeps the permission (a restore token in its data folder,
-  readable only by you). Each paste opens a keyboard-only session for a moment and closes it. If
-  you refuse, Klipp copies the entry and you press <kbd>Ctrl</kbd>+<kbd>V</kbd>, until it restarts.
-- **wtype or ydotool**, when they work, are used first: `wtype` on compositors with the
-  virtual-keyboard protocol (Sway, Hyprland), [`ydotool`](https://github.com/ReimuNotMoe/ydotool)
-  anywhere. ydotool needs its `ydotoold` service, which needs access to `/dev/uinput`. On Ubuntu
-  the packaged service fails until your user is in the `input` group:
+- **Wayland, from the `.deb`:** Klipp presses <kbd>Ctrl</kbd>+<kbd>V</kbd> with its own virtual
+  keyboard (`/dev/uinput`), like ydotool but built in: nothing else to install, no daemon, no
+  dialog. The `.deb` installs a udev rule (`/usr/lib/udev/rules.d/70-klipp-uinput.rules`) that lets
+  the user at the computer use `/dev/uinput`, the same access Steam's `steam-devices` package gives
+  game controllers.
+
+  That access is not limited to Klipp: any program running as you, while you are at the computer,
+  can then create input devices and so type into other windows. To turn it off, delete the rule
+  and reload udev; Klipp then uses the desktop's permission (next item):
 
   ```bash
-  sudo usermod -aG input $USER   # then log out and back in
-  systemctl --user status ydotool
+  sudo rm /usr/lib/udev/rules.d/70-klipp-uinput.rules
+  sudo udevadm control --reload-rules && sudo udevadm trigger --sysname-match=uinput
   ```
 
-  Being in the `input` group lets any program running as you read and send input events (a
-  keylogger could too), which is why Klipp does not need it. Klipp only uses ydotool when its
-  daemon answers, so a broken one falls back to the portal instead of failing silently.
+  Keys are sent by position, like ydotool: right on QWERTY-like layouts (US, Vietnamese…), wrong
+  on Dvorak and similar.
+- **Wayland, otherwise** (the AppImage, or without the rule): Klipp presses
+  <kbd>Ctrl</kbd>+<kbd>V</kbd> through the desktop's RemoteDesktop portal (GNOME, KDE). The first
+  time you choose an entry, the desktop asks whether Klipp may control the keyboard; allow it once,
+  and Klipp keeps the permission (a restore token in its data folder, readable only by you). GNOME
+  calls this "remote desktop" and shows its indicator for a moment on each paste: nothing leaves
+  your computer. If you refuse, Klipp copies the entry and you press <kbd>Ctrl</kbd>+<kbd>V</kbd>,
+  until it restarts.
+- **wtype or ydotool**, when they work, are used before the portal: `wtype` on compositors with
+  the virtual-keyboard protocol (Sway, Hyprland), [`ydotool`](https://github.com/ReimuNotMoe/ydotool)
+  anywhere. ydotool needs its `ydotoold` service, which needs access to `/dev/uinput`; on Ubuntu
+  the packaged service fails until your user is in the `input` group (`sudo usermod -aG input
+  $USER`, then log in again). Klipp only uses ydotool when its daemon answers, so a broken one
+  falls back instead of failing silently.
 
 On Wayland the popup appears where the desktop places it, not next to the text caret.
 

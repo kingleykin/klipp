@@ -879,6 +879,7 @@ fn main() {
             if let Some(win) = handle.get_webview_window(popup::LABEL) {
                 lean_webview(&win);
             }
+            std::thread::spawn(system::prepare_paste);
 
             for p in &new_problems {
                 log::error!("{p}");

@@ -187,6 +187,9 @@ unsafe fn paste_key_in(source: *mut c_void) -> Option<u16> {
     }
 }
 
+/// Nothing to get ready on macOS (see the Linux version).
+pub fn prepare_paste() {}
+
 pub fn accessibility_trusted() -> bool {
     unsafe { AXIsProcessTrusted() }
 }

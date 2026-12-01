@@ -135,7 +135,7 @@ pub fn running_apps() -> Vec<crate::AppInfo> {
 pub fn accessibility_trusted() -> bool {
     match Session::current() {
         Session::X11 => true,
-        Session::Wayland => wayland_paste_tool().is_some(),
+        Session::Wayland => crate::linux::uinput::writable() || wayland_paste_tool().is_some(),
         Session::None => false,
     }
 }
@@ -147,6 +147,14 @@ pub fn open_accessibility_settings() -> Result<()> {
     }))
 }
 
+/// Gets pasting ready ahead of the first paste: on Wayland, creates Klipp's
+/// virtual keyboard when allowed (the compositor needs a moment to pick it up).
+pub fn prepare_paste() {
+    if Session::current() == Session::Wayland {
+        crate::linux::uinput::prepare();
+    }
+}
+
 /// Presses Ctrl+V in the focused window.
 ///
 /// On X11, refuses (without pressing anything) when another app than `target` is
@@ -156,6 +164,14 @@ pub fn send_paste(target: AppRef) -> Result<()> {
     match Session::current() {
         Session::X11 => x11_paste(target),
         Session::Wayland => {
+            // Klipp's own virtual keyboard first (the .deb's udev rule allows it).
+            let mut last_error = None;
+            if crate::linux::uinput::writable() {
+                match crate::linux::uinput::press_ctrl_v() {
+                    Ok(()) => return Ok(()),
+                    Err(e) => last_error = Some(e),
+                }
+            }
             // wtype fails on compositors without the virtual-keyboard protocol
             // (GNOME, KDE), and ydotool 0.1 (Ubuntu 22.04) takes a different
             // syntax than 1.x: try each in turn until one works.
@@ -166,7 +182,6 @@ pub fn send_paste(target: AppRef) -> Result<()> {
                 ("ydotool", YDOTOOL_LEGACY_ARGS),
             ];
             let ydotool_daemon = ydotool_ready();
-            let mut last_error = None;
             for (name, args) in attempts {
                 // ydotool 1.x without its daemon only fails; 0.1.x (legacy
                 // syntax) has no daemon and may still work.
@@ -486,17 +501,11 @@ fn wayland_paste_tool() -> Option<(PathBuf, &'static [&'static str])> {
         // ydotool 1.x only works with its daemon running, which needs access
         // to /dev/uinput (usually the `input` group): installed is not enough.
         // ydotool 0.1.x writes to /dev/uinput itself, so that is enough there.
-        if name == "ydotool" && !ydotool_ready() && !uinput_writable() {
+        if name == "ydotool" && !ydotool_ready() && !crate::linux::uinput::writable() {
             return None;
         }
         find_in_path(name, &path)
     })
-}
-
-/// Whether this user may write to /dev/uinput, as ydotool 0.1.x does itself.
-fn uinput_writable() -> bool {
-    // SAFETY: access() only reads the path, a valid NUL-terminated string.
-    unsafe { libc::access(c"/dev/uinput".as_ptr(), libc::W_OK) == 0 }
 }
 
 /// Whether `ydotoold` is listening: its datagram socket exists and accepts us.

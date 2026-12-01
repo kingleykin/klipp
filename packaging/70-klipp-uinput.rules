@@ -1,0 +1,9 @@
+# Installed by Klipp's .deb. Lets the user at the computer (logind's "uaccess")
+# create a virtual keyboard through /dev/uinput, so Klipp can press Ctrl+V for
+# them on Wayland, where apps may not press keys in other apps' windows.
+# Steam's steam-devices package grants the same for game controllers.
+#
+# Any program running as that user can then create input devices too. Remove
+# this file (and run `sudo udevadm control --reload-rules`) to turn it off;
+# Klipp then pastes through the desktop's permission dialog instead.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

@@ -98,7 +98,7 @@ chmod +x Klipp_*_amd64.AppImage
 
 Máy ARM64 thì dùng file có đuôi `_arm64.deb` hoặc `_aarch64.AppImage`.
 
-Sau đó mở **Klipp** từ danh sách ứng dụng. Trên Wayland (mặc định của Ubuntu), GNOME sẽ hỏi xác nhận phím tắt của Klipp: bấm **Add**. Lần đầu bạn chọn một mục, GNOME cũng hỏi có cho Klipp điều khiển bàn phím không, để Klipp bấm <kbd>Ctrl</kbd>+<kbd>V</kbd> thay bạn: hãy cho phép một lần. Nếu từ chối, Klipp chỉ sao chép mục đó và bạn tự bấm <kbd>Ctrl</kbd>+<kbd>V</kbd>.
+Sau đó mở **Klipp** từ danh sách ứng dụng. Trên Wayland (mặc định của Ubuntu), GNOME sẽ hỏi xác nhận phím tắt của Klipp: bấm **Add**. Bản `.deb` cho Klipp tự bấm <kbd>Ctrl</kbd>+<kbd>V</kbd> thay bạn bằng bàn phím ảo của riêng nó; xem [ghi chú cho Linux](docs/linux.md#pasting-for-you) (tiếng Anh) về quyền này và cách tắt. Với bản AppImage, GNOME sẽ hỏi một lần có cho Klipp điều khiển bàn phím không.
 
 Phím tắt là <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>: nhờ có <kbd>Alt</kbd>, bộ gõ tiếng Việt và các ngôn ngữ khác (IBus, Fcitx) cho phím này đi qua kể cả khi bạn đang gõ, và <kbd>Super</kbd> với <kbd>Alt</kbd> nằm sát nhau nên dễ bấm. Nếu bạn đổi sang phím có <kbd>Super</kbd> mà không có <kbd>Alt</kbd> hay <kbd>Ctrl</kbd>, bộ gõ có thể "nuốt" phím tắt; xem [ghi chú cho Linux](docs/linux.md#input-methods-vietnamese-and-others) (tiếng Anh).
 

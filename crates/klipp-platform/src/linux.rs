@@ -22,6 +22,7 @@ use arboard::Clipboard;
 
 use crate::{Captured, ClipboardSource, Error, Result};
 
+pub(crate) mod uinput;
 pub(crate) mod wayland;
 pub(crate) mod x11;
 
