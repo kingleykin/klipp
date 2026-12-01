@@ -39,7 +39,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-right: 1px solid var(--separator);
 }
 .settings-nav button {
   height: 32px;
@@ -58,12 +57,17 @@ body {
   border-color: var(--selected-border);
 }
 
+/* The content sits in a rounded card, inset from the window's edges. */
 .settings-pane {
   min-width: 0;
+  margin: 0 8px 8px 0;
   padding: 20px;
   overflow-y: auto;
   background: var(--surface);
+  border: 1px solid var(--separator);
+  border-radius: 12px;
 }
+:root[data-platform="linux"] .settings-pane { margin-top: 8px; }
 h1 { margin: 0 0 16px; font-size: 20px; line-height: 26px; font-weight: 600; }
 .intro { margin: -8px 0 16px; color: var(--muted); }
 /* A dot on "General" while an update waits for the user. */

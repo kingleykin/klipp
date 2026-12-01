@@ -449,22 +449,16 @@ fn hide_popup(app: AppHandle) {
 }
 
 /// Keeps a window's WebKit small on Linux: the smallest cache model (Klipp's
-/// pages are local and tiny) and no GPU compositing (the Linux popup is opaque,
-/// so nothing is lost). WebKitGTK otherwise holds hundreds of megabytes.
+/// pages are local and tiny). (Turning GPU compositing off saved more, but then
+/// WebKitGTK stopped scrolling lists with the mouse wheel.)
 /// Nothing to do elsewhere: macOS shares the system WebKit.
 pub(crate) fn lean_webview(win: &tauri::WebviewWindow) {
     #[cfg(target_os = "linux")]
     {
         let done = win.with_webview(|webview| {
-            use webkit2gtk::{
-                CacheModel, HardwareAccelerationPolicy, SettingsExt, WebContextExt, WebViewExt,
-            };
-            let view = webview.inner();
-            if let Some(context) = view.context() {
+            use webkit2gtk::{CacheModel, WebContextExt, WebViewExt};
+            if let Some(context) = webview.inner().context() {
                 context.set_cache_model(CacheModel::DocumentViewer);
-            }
-            if let Some(settings) = WebViewExt::settings(&view) {
-                settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
             }
         });
         if let Err(e) = done {
