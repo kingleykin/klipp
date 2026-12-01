@@ -2218,7 +2218,7 @@ dependencies = [
 
 [[package]]
 name = "klipp-app"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -2245,7 +2245,7 @@ dependencies = [
 
 [[package]]
 name = "klipp-cli"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "klipp-core"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "directories",
  "hex",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "klipp-platform"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "arboard",
  "klipp-core",
